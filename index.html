@@ -519,7 +519,7 @@ function desenharForm(){
   $("fH").value=F.h;
   const c=achaCli(F.cli),pc=planoDoForm();
   $("fNovoPlano").innerHTML=F._tipo==="pac"&&!planoAtivo(c)?`<div class="linha"><div><label for="fPlVal">Valor do pacote (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div><div></div></div>
-      <p class="vazio" style="margin-top:6px">Cliente nova no pacote: ${esc(F._plano.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))} em 4 semanas. Escolha como é a 1ª sessão e o horário; depois você monta as 4 semanas.</p>`:"";
+`:"";
   const pk=pacoteForm();
   if(pc&&F._tipo==="pac"){const u=usoPlano(pk&&pk.id,F.id);
     const its=pc.itens.map(it=>it.sv),ops=[[its[0]]];if(its.length>1)ops.push(its.slice());its.slice(1).forEach(i=>ops.push([i]));
@@ -529,9 +529,10 @@ function desenharForm(){
         return `${Math.max(0,q-us)} de ${q} ${sv(it.sv).nome}${us>q?" (passou do pacote)":""}`}).join(" · ");
       info=`<p class="vazio" style="margin-top:6px">Pacote de ${br5(pk.ini)} a ${br5(pk.fim)}. ${F.pl.length?"Depois deste horário, restam":"Restam"}: ${esc(resta)}</p>`
         +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões deste pacote já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
-    else info=`<p class="vazio" style="margin-top:6px"><b>Este dia ainda não tem pacote.</b> Escolha como é a 1ª sessão e toque em <b>Continuar</b>: abre a tela para você montar as 4 semanas do pacote, conferindo cada data e horário.</p>`;
-    $("fPlano").innerHTML=`<label>Como é esta sessão do pacote${F.cli?" de "+esc(F.cli):""}?</label><div class="pops">`
-      +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>Plano: ${esc(nomeOp(ids))}</b><small>${durAg({sv:svDe(ids),pl:ids})} min</small></button>`).join("")
+    else info="";
+    if(!pk&&!F.id)$("fPlano").innerHTML=`<p class="vazio" style="margin-top:10px">Escolha a data e o horário da 1ª sessão. Na próxima tela você confere as 4 semanas do pacote (mão toda semana e pé a cada 15 dias) e muda o que precisar.</p>`;
+    else $("fPlano").innerHTML=`<label>Como é esta sessão do pacote${F.cli?" de "+esc(F.cli):""}?</label><div class="pops">`
+      +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>${esc(nomeOp(ids))}</b><small>${durAg({sv:svDe(ids),pl:ids})} min</small></button>`).join("")
       +`</div>`+info}
   else $("fPlano").innerHTML="";
   const verSv=F._tipo!=="pac";$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;$("fValBox").hidden=!verSv;
@@ -869,7 +870,7 @@ document.addEventListener("click",e=>{
     const pcS=planoDoForm(),pkS=pacoteForm();
     if(pcS&&F.pl.length&&!pkS){ // sem pacote: montar as 4 semanas
       guardaCli(F.cli,F.tel);const c=achaCli(F.cli);if(F._np&&!planoAtivo(c))c.plano=F._plano;
-      c.plano.pacotes=c.plano.pacotes||[];salvar();folhaMontar(c.id,F._d,F.h,F.pl.slice(),"form");return}
+      c.plano.pacotes=c.plano.pacotes||[];salvar();folhaMontar(c.id,F._d,F.h,null,"form");return}
     if(F.pl.length&&pkS)F.pk=pkS.id;else delete F.pk;delete F._rep;
     delete F.ex;delete F._cid;delete F._d;delete F._fora;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
     if(F.id){delete F.fx;S.ag[velho]=(S.ag[velho]||[]).filter(z=>z.id!==F.id);if(!S.ag[velho].length)delete S.ag[velho]}else F.id=uid();
