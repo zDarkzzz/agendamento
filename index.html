@@ -282,12 +282,18 @@ function gerarFixos(c,a,m){const p=c.plano,fx=p&&p.fixo;if(!planoAtivo(c)||!fx||
     its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);
     const key=k(a,m,d);if(!its.length||key<hk||(S.ag[key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
     let s=its[0].sv;if(its.length>1){const ok=S.serv.filter(z=>its.every(it=>combina(it.sv,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length);if(ok[0])s=ok[0].id}
-    (S.ag[key]=S.ag[key]||[]).push({id:uid(),h:fx.h||"09:00",cli:c.nome,tel:"",sv:s,val:0,st:"a",obs:"",pl:its.map(it=>it.sv),fx:1});n++});
+    const comPe=its.some(it=>(+it.q||0)<4);
+    (S.ag[key]=S.ag[key]||[]).push({id:uid(),h:(comPe?fx.hp:fx.h)||fx.h||"09:00",cli:c.nome,tel:"",sv:s,val:0,st:"a",obs:"",pl:its.map(it=>it.sv),fx:1});n++});
   return n}
 // apaga os horários fixos ainda não feitos (de hoje em diante) para recriar com o novo dia/horário
 function refazerFixos(c,nomeAntigo){const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
   for(const d in S.ag){if(d<hk)continue;S.ag[d]=S.ag[d].filter(x=>!(x.fx&&x.st==="a"&&(mesmo(x.cli,c.nome)||mesmo(x.cli,nomeAntigo))));if(!S.ag[d].length)delete S.ag[d]}
   for(const g in S.ger)if(g.startsWith(c.id+"|")&&g.slice(-7)>=hk.slice(0,7))delete S.ger[g]}
+// texto com o tempo de cada serviço do plano (vem de "Serviços, cores e valores")
+function durTxt(){const p=F.plano,its=p.itens,l=[];its.forEach(it=>l.push(sv(it.sv)));
+  const jun=S.serv.filter(z=>its.length>1&&its.every(it=>combina(it.sv,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length)[0];
+  if(jun)l.push(jun);
+  return "Tempo de cada atendimento: "+[...new Set(l)].map(s=>`${s.nome} ${s.dur} min`).join(" · ")+". Para mudar, toque no serviço em Serviços, cores e valores."}
 function planosAbertos(a,m){return S.cli.filter(planoAtivo).filter(c=>!S.pp[c.id+"|"+ym(a,m)]).reduce((s,c)=>s+(+c.plano.valor||0),0)}
 
 const $=id=>document.getElementById(id);
@@ -509,11 +515,14 @@ function desenharPlanoCli(){const p=F.plano,b=$("ciPlanoBox");b.hidden=!p.ativo;
     +`<button class="btn" data-act="piAdd" style="margin-top:4px">+ Serviço no plano</button>
     <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Dia e horário fixos</label>
     ${p.fixo.on?`<div class="linha"><div><label for="pDia">Dia da semana</label><select id="pDia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}"${+p.fixo.dia===d?" selected":""}>${SEMC[d]}</option>`).join("")}</select></div>
-      <div><label for="pHora">Horário</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div></div>
+      <div></div></div>
+      <div class="linha"><div><label for="pHora">Horário só mão</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
+      <div><label for="pHoraP">Horário com pé</label><input id="pHoraP" type="time" value="${esc(p.fixo.hp||p.fixo.h)}"></div></div>
+      <p class="vazio" style="margin-top:6px">${esc(durTxt())}</p>
       <label for="pOf">Serviços a cada 15 dias (ex.: pé)</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>Na 1ª e na 3ª semana</option><option value="1"${+p.fixo.of?" selected":""}>Na 2ª e na 4ª semana</option></select>
       <p class="vazio" style="margin-top:6px">O app marca sozinho os horários do mês. Para mudar só um dia, abra o horário e toque em Editar.</p>`:""}`}
 function lerPlanoCli(){const p=F.plano;p.ativo=$("ciPlano").checked;if(!$("pVal"))return;
-  p.fixo.on=$("pFixo").checked;if($("pDia")){p.fixo.dia=+$("pDia").value;p.fixo.h=$("pHora").value||"09:00";p.fixo.of=+$("pOf").value}
+  p.fixo.on=$("pFixo").checked;if($("pDia")){p.fixo.dia=+$("pDia").value;p.fixo.h=$("pHora").value||"09:00";p.fixo.hp=$("pHoraP").value||p.fixo.h;p.fixo.of=+$("pOf").value}
   p.valor=+$("pVal").value||0;p.venc=Math.min(31,Math.max(1,+$("pVenc").value||1));
   document.querySelectorAll(".piSv").forEach(s=>p.itens[+s.dataset.i].sv=s.value);
   document.querySelectorAll(".piQ").forEach(s=>p.itens[+s.dataset.i].q=Math.max(1,+s.value||1))}
