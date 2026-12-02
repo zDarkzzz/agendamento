@@ -281,7 +281,7 @@ function gerarFixos(c,a,m){const p=c.plano,fx=p&&p.fixo;if(!planoAtivo(c)||!fx||
       const passo=Math.max(1,Math.round(4/q));return ((i-(passo>1?(+fx.of||0):0))%passo+passo)%passo===0});
     its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);
     const key=k(a,m,d);if(!its.length||key<hk||(S.ag[key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
-    let s=its[0].sv;if(its.length>1){const ok=S.serv.filter(z=>its.every(it=>combina(it.sv,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length);if(ok[0])s=ok[0].id}
+    let s=its[0].sv;if(its.length>1){const j=servJunto(its.map(it=>it.sv));if(j)s=j.id}
     const comPe=its.some(it=>(+it.q||0)<4);
     (S.ag[key]=S.ag[key]||[]).push({id:uid(),h:(comPe?fx.hp:fx.h)||fx.h||"09:00",cli:c.nome,tel:"",sv:s,val:0,st:"a",obs:"",pl:its.map(it=>it.sv),fx:1});n++});
   return n}
@@ -294,6 +294,12 @@ function durTxt(){const p=F.plano,its=p.itens,l=[];its.forEach(it=>l.push(sv(it.
   const jun=S.serv.filter(z=>its.length>1&&its.every(it=>combina(it.sv,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length)[0];
   if(jun)l.push(jun);
   return "Tempo de cada atendimento: "+[...new Set(l)].map(s=>`${s.nome} ${s.dur} min`).join(" · ")+". Para mudar, toque no serviço em Serviços, cores e valores."}
+// serviço que junta vários itens do plano (ex.: "Pé e mão" para mão + pé)
+function servJunto(ids){return S.serv.filter(z=>ids.every(i=>combina(i,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length)[0]}
+// tempo do atendimento: o maior entre o serviço escolhido e a soma dos serviços do plano usados nele
+const durAg=x=>Math.max(+sv(x.sv).dur||30,(x.pl||[]).reduce((s,i)=>s+(+sv(i).dur||0),0));
+// nome do atendimento: se o serviço escolhido não cobre tudo do plano, mostra os itens (ex.: "Só mão + Só pé")
+const nomeAg=x=>(x.pl&&x.pl.length>1&&!x.pl.every(i=>combina(i,x.sv)))?x.pl.map(i=>sv(i).nome).join(" + "):sv(x.sv).nome;
 function planosAbertos(a,m){return S.cli.filter(planoAtivo).filter(c=>!S.pp[c.id+"|"+ym(a,m)]).reduce((s,c)=>s+(+c.plano.valor||0),0)}
 
 const $=id=>document.getElementById(id);
@@ -349,7 +355,7 @@ function desenhar(){
   const dtxt=dv.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
   $("hojeTit").textContent=rot?rot+", "+dtxt:dtxt;
   const volta=dif?`<button class="btn" data-act="voltaHoje">Voltar para hoje</button>`:"";
-  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(sv(x.sv).nome)}${x.st!=="a"?" · "+STN[x.st]:""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
+  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(nomeAg(x))}${x.st!=="a"?" · "+STN[x.st]:""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
 }
 
 let dSel=null;
@@ -357,12 +363,12 @@ function folhaDia(d){
   dSel=d;const key=k(ano,mes,d),l=doDia(key),dt=new Date(ano,mes,d);
   const tot=l.filter(x=>x.st!=="f").reduce((a,x)=>a+(+x.val||0),0);
   abrirFolha(`<h2>${SEML[dt.getDay()]}, ${d} de ${dt.toLocaleDateString("pt-BR",{month:"long"})}</h2>
-   ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+(+s.dur||0));
+   ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+durAg(x));
      const tel=(x.tel||achaCli(x.cli)?.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
      const msg=`Olá, ${x.cli}! Passando para confirmar seu horário de ${s.nome} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${pad(d)}/${pad(mes+1)}, às ${x.h}. Posso confirmar?`;
      return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
       <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}${x.st==="c"&&FP[x.pg]?" · "+FP[x.pg]:""}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
-      <div class="d">${esc(s.nome)} · ${x.pl&&x.pl.length&&!+x.val?"pelo plano":brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
+      <div class="d">${esc(nomeAg(x))} · ${x.pl&&x.pl.length&&!+x.val?"pelo plano":brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
       <div class="bt">
         ${x.st!=="c"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="c">Concluído</button>`:`<button class="btn" data-act="st" data-id="${x.id}" data-st="a">Desfazer</button>`}
@@ -401,13 +407,13 @@ function folhaForm(id){
 }
 const fA=()=>+F._d.slice(0,4),fM=()=>+F._d.slice(5,7)-1;
 function ocupados(){
-  return (S.ag[F._d]||[]).filter(a=>a.id!==F.id&&a.st!=="f").map(a=>[min(a.h),min(a.h)+(+sv(a.sv).dur||30)]);
+  return (S.ag[F._d]||[]).filter(a=>a.id!==F.id&&a.st!=="f").map(a=>[min(a.h),min(a.h)+durAg(a)]);
 }
-function conflito(h){const s=min(h),e=s+(+sv(F.sv).dur||30);return ocupados().some(([a,b])=>s<b&&e>a)}
+function conflito(h){const s=min(h),e=s+durAg(F);return ocupados().some(([a,b])=>s<b&&e>a)}
 function desenharForm(){
   $("fSv").innerHTML=S.serv.map(s=>`<button class="chip${s.id===F.sv?" sel":""}" data-act="fSv" data-id="${s.id}" style="background:${hx(s.cor)};color:${tinta(hx(s.cor))}">${esc(s.nome)}</button>`).join("");
   const {ini,fim,passo}=S.cfg;let h="";
-  for(let t=min(ini);t+(+sv(F.sv).dur||30)<=min(fim);t+=(+passo||30)){const v=hm(t);
+  for(let t=min(ini);t+durAg(F)<=min(fim);t+=(+passo||30)){const v=hm(t);
     h+=`<button class="slot${F.h===v?" sel":""}" data-act="slot" data-h="${v}" ${conflito(v)?"disabled":""}>${v}</button>`}
   $("fSlots").innerHTML=h||`<span class="vazio">Ajuste o horário de atendimento em Ajustes.</span>`;
   $("fH").value=F.h;
@@ -602,6 +608,7 @@ document.addEventListener("click",e=>{
     x.st=b.dataset.st;delete x.ex;if(x.st!=="c")delete x.pg;salvar();desenhar();folhaDia(dSel)}
   else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;autoPl();$("fVal").value=F.val;desenharForm()}
   else if(a==="fPl"){lerForm();const i=F.pl.indexOf(id);if(i>=0)F.pl.splice(i,1);else F.pl.push(id);
+    if(F.pl.length>1){const j=servJunto(F.pl);if(j)F.sv=j.id}else if(F.pl.length===1)F.sv=F.pl[0];
     F.val=F.pl.length?0:sv(F.sv).preco;$("fVal").value=F.val;desenharForm()}
   else if(a==="pagar"){const pg=b.dataset.pg;
     if(PG.tipo==="ag"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===PG.id);x.st="c";x.pg=pg;delete x.ex;salvar();desenhar();folhaDia(dSel)}
@@ -790,7 +797,7 @@ function gerarPDF(a,m){
     l.forEach(x=>{cabe(18);const s=sv(x.sv),c=x.st==="f"?MU:"#1f2328";const b=y+12;
       P.text(x.h,COL[0],b,9.5,{bold:1,cor:c});P.text(x.cli,COL[1],b,9.5,{cor:c,max:138});
       P.text(x.tel||achaCli(x.cli)?.tel||"-",COL[2],b,9,{cor:MU,max:86});P.rect(COL[3],b-7.5,8,8,cor(x.sv));
-      P.text(s.nome,COL[3]+12,b,9.5,{cor:c,max:112});P.text(x.st==="c"&&FP[x.pg]?"Pago · "+FP[x.pg]:STX[x.st],COL[4],b,9,{cor:x.st==="c"?"#1f6b3a":x.st==="f"?"#b3261e":MU,bold:x.st!=="a",max:R-COL[4]-56});
+      P.text(nomeAg(x),COL[3]+12,b,9.5,{cor:c,max:112});P.text(x.st==="c"&&FP[x.pg]?"Pago · "+FP[x.pg]:STX[x.st],COL[4],b,9,{cor:x.st==="c"?"#1f6b3a":x.st==="f"?"#b3261e":MU,bold:x.st!=="a",max:R-COL[4]-56});
       P.text(x.pl&&x.pl.length&&!+x.val?"Plano":brl(x.val),R-6,b,9.5,{cor:c,align:"r"});P.linha(M,y+17,R,LN);y+=18;
       if(x.obs){cabe(14);P.text("Obs.: "+x.obs,COL[1],y+7,8,{cor:MU,max:R-COL[1]-6});y+=13}});
     y+=6});
