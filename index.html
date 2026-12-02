@@ -133,6 +133,15 @@ details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;
 .st.pend{background:light-dark(#fde4e4,#3d1f22);color:light-dark(#b3261e,#ff9a9a)}
 .pag.pend{border-style:dashed;color:#b3261e}
 #confBar .btn{margin-top:10px;width:100%}
+.pops{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.pop{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:10px;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:56px}
+.pop b{display:block;font-size:.9rem}.pop small{color:var(--muted);font-size:.75rem}
+.pop.sel{border-color:var(--accent);background:var(--soft)}.pop.sel b{color:var(--accent)}
+.prev{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg)}
+.prev b{font-size:.82rem}.prev div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;font-size:.84rem;padding:5px 0;border-top:1px solid var(--line)}
+.prev div:first-of-type{border-top:0}.prev .pa{color:var(--muted);text-decoration:line-through}
+.ses{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;font-size:.82rem;padding:6px 0;border-top:1px solid var(--line);align-items:center}
+.ses .st{margin:0}
 .nota{font-size:.75rem;color:var(--muted);margin-top:10px}
 /* Folha */
 .fundo{position:fixed;inset:0;background:rgba(20,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
@@ -326,19 +335,23 @@ function usoPlano(nome,a,m,ex){const u={},pre=ym(a,m)+"-";
   return u}
 const SEMC=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 // cria os horários fixos do plano no mês (só uma vez por mês; não mexe em meses passados nem em dias que já passaram)
-function gerarFixos(c,a,m){const p=c.plano,fx=p&&p.fixo;if(!planoAtivo(c)||!fx||!fx.on)return 0;
-  const pre=ym(a,m),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
-  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7))return 0;S.ger[c.id+"|"+pre]=1;
+// as 4 semanas do plano no mês: em cada dia, quais serviços do plano entram e em que horário
+function calcFixos(p,a,m){const fx=p&&p.fixo;if(!fx||!fx.on||!p.itens||!p.itens.length)return [];
   const datas=[],ult=new Date(a,m+1,0).getDate();for(let d=1;d<=ult;d++)if(new Date(a,m,d).getDay()===+fx.dia)datas.push(d);
-  const usados={};let n=0;
+  const usados={},out=[];
   datas.slice(0,4).forEach((d,i)=>{
     const its=p.itens.filter(it=>{const q=+it.q||0;if(q<=0||(usados[it.sv]||0)>=q)return false;
       const passo=Math.max(1,Math.round(4/q));return ((i-(passo>1?(+fx.of||0):0))%passo+passo)%passo===0});
-    its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);
-    const key=k(a,m,d);if(!its.length||key<hk||(S.ag[key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
-    let s=its[0].sv;if(its.length>1){const j=servJunto(its.map(it=>it.sv));if(j)s=j.id}
+    its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);if(!its.length)return;
+    const ids=its.map(it=>it.sv);let s=ids[0];if(ids.length>1){const j=servJunto(ids);if(j)s=j.id}
     const comPe=its.some(it=>(+it.q||0)<4);
-    (S.ag[key]=S.ag[key]||[]).push({id:uid(),h:(comPe?fx.hp:fx.h)||fx.h||"09:00",cli:c.nome,tel:"",sv:s,val:0,st:"a",obs:"",pl:its.map(it=>it.sv),fx:1});n++});
+    out.push({key:k(a,m,d),h:(comPe?fx.hp:fx.h)||fx.h||"09:00",sv:s,pl:ids})});
+  return out}
+function gerarFixos(c,a,m){if(!planoAtivo(c)||!c.plano.fixo||!c.plano.fixo.on)return 0;
+  const pre=ym(a,m),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
+  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7))return 0;S.ger[c.id+"|"+pre]=1;let n=0;
+  calcFixos(c.plano,a,m).forEach(o=>{if(o.key<hk||(S.ag[o.key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
+    (S.ag[o.key]=S.ag[o.key]||[]).push({id:uid(),h:o.h,cli:c.nome,tel:"",sv:o.sv,val:0,st:"a",obs:"",pl:o.pl,fx:1});n++});
   return n}
 // apaga os horários fixos ainda não feitos (de hoje em diante) para recriar com o novo dia/horário
 function refazerFixos(c,nomeAntigo){const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
@@ -433,7 +446,7 @@ function folhaDia(d){
      const tel=telDe(x),msg=msgConf(x,key);
      return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
       <div><div class="q">${esc(x.cli)}<span class="st${x.pend?" pend":x.st==="a"&&x.cf?" cf":""}">${stTxt(x)}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
-      <div class="d">${esc(nomeAg(x))} · ${x.pl&&x.pl.length&&!+x.val?"pelo plano":brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
+      <div class="d">${x.pl&&x.pl.length?"Plano: "+esc(nomeOp(x.pl))+(+x.val?" · "+brl(x.val):""):esc(nomeAg(x))+" · "+brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
       <div class="bt">
         ${x.st!=="c"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="c">Concluído</button>`:`<button class="btn" data-act="st" data-id="${x.id}" data-st="a">Desfazer</button>`}
@@ -460,9 +473,9 @@ function folhaForm(id){
    <div class="vazio" id="fCliObs" style="margin-top:4px"></div>
    <datalist id="lCli">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
    <label for="fTel">WhatsApp (com DDD)</label><input id="fTel" inputmode="tel" value="${esc(F.tel)}" placeholder="18 99999-9999">
-   <label>Serviço</label><div class="chips" id="fSv"></div>
    <div id="fNovoPlano"></div>
    <div id="fPlano"></div>
+   <label id="lSv">Serviço</label><div class="chips" id="fSv"></div>
    <label>Horário</label><div class="slots" id="fSlots"></div>
    <div class="linha"><div><label for="fH">Outro horário</label><input id="fH" type="time" value="${esc(F.h)}"></div>
      <div><label for="fVal">Valor (R$)</label><input id="fVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F.val}"></div></div>
@@ -490,16 +503,24 @@ function desenharForm(){
     +(F._np?`<div class="linha"><div><label for="fPlVal">Valor do plano (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div>
       <div><label for="fPlVenc">Vence todo dia</label><input id="fPlVenc" type="number" min="1" max="31" inputmode="numeric" value="${F._plano.venc}"></div></div>
       <p class="vazio" style="margin-top:6px">O plano começa com ${esc(F._plano.itens.map(it=>(+it.q||0)+" × "+sv(it.sv).nome).join(" e "))} por mês. Dia e horário fixos e outros detalhes você ajusta depois na ficha da cliente, em Clientes.</p>`:"");
-  if(pc){const u=usoPlano(F.cli,fA(),fM(),F.id);
-    $("fPlano").innerHTML=`<label>Plano mensal de ${esc(F.cli)}: usar neste horário</label><div class="chips">`+pc.itens.map(it=>{
-      const on=F.pl.includes(it.sv),us=(u[it.sv]?.f||0)+(u[it.sv]?.m||0)+(on?1:0);
-      return `<button class="slot${on?" sel":""}" style="padding:8px 12px" data-act="fPl" data-id="${it.sv}">${on?"✓ ":""}${esc(sv(it.sv).nome)} ${us}/${+it.q||0}</button>`}).join("")+`</div>`}
+  if(pc){const u=usoPlano(F.cli,fA(),fM(),F.id),mesNome=new Date(fA(),fM(),1).toLocaleDateString("pt-BR",{month:"long"});
+    const its=pc.itens.map(it=>it.sv),ops=[[its[0]]];if(its.length>1)ops.push(its.slice());its.slice(1).forEach(i=>ops.push([i]));
+    const igual=ids=>ids.length===F.pl.length&&ids.every(i=>F.pl.includes(i));
+    const resta=pc.itens.map(it=>{const q=+it.q||0,us=(u[it.sv]?.f||0)+(u[it.sv]?.m||0)+(F.pl.includes(it.sv)?1:0);
+      return `${Math.max(0,q-us)} de ${q} ${sv(it.sv).nome}${us>q?" (passou do plano)":""}`}).join(" · ");
+    $("fPlano").innerHTML=`<label>Este horário é do plano de ${esc(F.cli)}?</label><div class="pops">`
+      +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>Plano: ${esc(nomeOp(ids))}</b><small>${durAg({sv:ids.length>1?(servJunto(ids)?.id||ids[0]):ids[0],pl:ids})} min</small></button>`).join("")
+      +`<button class="pop${F.pl.length?"":" sel"}" data-act="fOpt" data-ids="fora"><b>Fora do plano</b><small>cobrar à parte</small></button></div>`
+      +`<p class="vazio" style="margin-top:6px">${F.pl.length?"Depois deste horário, restam em "+mesNome+": ":"Restam em "+mesNome+": "}${esc(resta)}</p>`
+      +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões do plano deste mês já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
   else $("fPlano").innerHTML="";
+  const verSv=!pc||!F.pl.length;$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;
   $("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
 }
+const nomeOp=ids=>ids.length>1?(servJunto(ids)?.nome||ids.map(i=>sv(i).nome).join(" + ")):sv(ids[0]).nome;
 // plano usado no formulário: o da cliente salva, ou o novo plano marcado agora
 function planoDoForm(){const c=achaCli(F.cli);return planoAtivo(c)?c.plano:(F._np&&F.cli?F._plano:null)}
-function autoPl(){const p=planoDoForm();
+function autoPl(){const p=planoDoForm();F._fora=false;
   if(!p){if(F.pl.length){F.pl=[];F.val=sv(F.sv).preco}return}
   const u=usoPlano(F.cli,fA(),fM(),F.id);
   F.pl=p.itens.filter(it=>combina(it.sv,F.sv)&&((u[it.sv]?.f||0)+(u[it.sv]?.m||0))<(+it.q||0)).map(it=>it.sv);
@@ -550,7 +571,10 @@ function desenharPlanos(dd,mn){
     const tel=String(c.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
     const msg=`Olá, ${c.nome}!${apres()} Passando para lembrar do pagamento do seu plano mensal de ${nomeMes}, no valor de ${brl(c.plano.valor)}. Qualquer dúvida, é só me chamar.`;
     return `<div class="plano"><div class="pl-top"><b>${esc(c.nome)}</b><span class="pl-st ${pg?"ok":atr?"atr":""}">${st}</span></div>
-      <div class="d" style="font-size:.8rem;color:var(--muted)">Plano de ${brl(c.plano.valor)} por mês</div>${itens}
+      <div class="d" style="font-size:.8rem;color:var(--muted)">Plano de ${brl(c.plano.valor)} por mês${c.plano.fixo&&c.plano.fixo.on?` · ${+c.plano.fixo.dia%6?"toda "+SEMC[+c.plano.fixo.dia].toLowerCase()+"-feira":"todo "+SEMC[+c.plano.fixo.dia].toLowerCase()}`:""}</div>${itens}
+      ${(()=>{const ses=atendsDe(c.nome).filter(o=>o.d.startsWith(ym(ano,mes)+"-")&&o.x.pl&&o.x.pl.length);
+        return ses.length?`<div style="margin-top:10px">`+ses.map(({d,x})=>`<div class="ses"><span>${SEM[new Date(d+"T12:00").getDay()]} ${d.slice(8,10)}/${d.slice(5,7)} ${x.h}</span><span>${esc(nomeOp(x.pl))}</span><span class="st${x.st==="c"?" cf":x.st==="f"?" pend":""}">${x.st==="c"?"Feita":x.st==="f"?"Faltou":x.cf?"Confirmada":"Marcada"}</span></div>`).join("")+`</div>`
+          :`<p class="vazio" style="margin-top:8px">Nenhuma sessão marcada neste mês.</p>`})()}
       <div class="bt">${pg?`<button class="btn" data-act="plDesf" data-id="${c.id}">Desfazer pagamento</button>`:`<button class="btn pri" data-act="plPagar" data-id="${c.id}">Marcar como pago</button>`}
       ${!pg&&tel?`<a class="btn" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>`:""}
       <button class="btn" data-act="cliEd" data-id="${c.id}">Ver cliente</button></div></div>`}).join("")}
@@ -626,18 +650,24 @@ function folhaCli(id){
 function desenharPlanoCli(){const p=F.plano,b=$("ciPlanoBox");b.hidden=!p.ativo;if(!p.ativo){b.innerHTML="";return}
   b.innerHTML=`<div class="linha"><div><label for="pVal">Valor do plano (R$)</label><input id="pVal" type="number" step="0.01" min="0" inputmode="decimal" value="${p.valor}"></div>
     <div><label for="pVenc">Vence todo dia</label><input id="pVenc" type="number" min="1" max="31" inputmode="numeric" value="${p.venc}"></div></div>
-    <label>Serviços incluídos por mês (quantidade)</label>`
+    <label>O plano inclui por mês</label>`
     +p.itens.map((it,i)=>`<div class="pitem"><select class="piSv" data-i="${i}" aria-label="Serviço">${S.serv.map(s=>`<option value="${s.id}"${s.id===it.sv?" selected":""}>${esc(s.nome)}</option>`).join("")}</select>
       <input class="piQ" data-i="${i}" type="number" min="1" inputmode="numeric" value="${it.q}" aria-label="Quantidade"><button class="btn" data-act="piDel" data-i="${i}" aria-label="Tirar do plano">×</button></div>`).join("")
     +`<button class="btn" data-act="piAdd" style="margin-top:4px">+ Serviço no plano</button>
-    <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Dia e horário fixos</label>
+    <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Vem toda semana no mesmo dia</label>
     ${p.fixo.on?`<div class="linha"><div><label for="pDia">Dia da semana</label><select id="pDia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}"${+p.fixo.dia===d?" selected":""}>${SEMC[d]}</option>`).join("")}</select></div>
       <div></div></div>
-      <div class="linha"><div><label for="pHora">Horário só mão</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
-      <div><label for="pHoraP">Horário com pé</label><input id="pHoraP" type="time" value="${esc(p.fixo.hp||p.fixo.h)}" data-mexeu="${p.fixo.hp&&p.fixo.hp!==p.fixo.h?1:""}"></div></div>
+      <div class="linha"><div><label for="pHora">Horário (só mão)</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
+      <div><label for="pHoraP">Horário (mão e pé)</label><input id="pHoraP" type="time" value="${esc(p.fixo.hp||p.fixo.h)}" data-mexeu="${p.fixo.hp&&p.fixo.hp!==p.fixo.h?1:""}"></div></div>
       <p class="vazio" style="margin-top:6px">${esc(durTxt())}</p>
-      <label for="pOf">Serviços a cada 15 dias (ex.: pé)</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>Na 1ª e na 3ª semana</option><option value="1"${+p.fixo.of?" selected":""}>Na 2ª e na 4ª semana</option></select>
-      <p class="vazio" style="margin-top:6px">O app marca sozinho os horários do mês. Para mudar só um dia, abra o horário e toque em Editar.</p>`:""}`}
+      <label for="pOf">Semanas com pé</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>1ª e 3ª semana do mês</option><option value="1"${+p.fixo.of?" selected":""}>2ª e 4ª semana do mês</option></select>
+      <div class="prev" id="pPrev"></div>
+      <p class="vazio" style="margin-top:6px">O app marca esses horários sozinho, todo mês. Para mudar só um dia, abra o horário na agenda e toque em Editar.</p>`:""}`;
+  prever()}
+function prever(){const el=$("pPrev");if(!el)return;const a=hoje.getFullYear(),m=hoje.getMonth(),hk=k(a,m,hoje.getDate());
+  const l=calcFixos(F.plano,a,m);
+  el.innerHTML=`<b>Como fica em ${new Date(a,m,1).toLocaleDateString("pt-BR",{month:"long"})}:</b>`+(l.length?l.map(o=>{const dt=new Date(o.key+"T12:00"),pa=o.key<hk;
+    return `<div class="${pa?"pa":""}"><span>${SEM[dt.getDay()]} ${o.key.slice(8,10)}/${o.key.slice(5,7)}</span><span>${o.h} às ${hm(min(o.h)+durAg(o))}</span><span>${esc(nomeOp(o.pl))}${pa?" (já passou)":""}</span></div>`}).join(""):`<p class="vazio">Escolha os serviços do plano.</p>`)}
 function lerPlanoCli(){const p=F.plano;p.ativo=$("ciPlano").checked;if(!$("pVal"))return;
   p.fixo.on=$("pFixo").checked;if($("pDia")){p.fixo.dia=+$("pDia").value;p.fixo.h=$("pHora").value||"09:00";p.fixo.hp=$("pHoraP").value||p.fixo.h;p.fixo.of=+$("pOf").value}
   p.valor=+$("pVal").value||0;p.venc=Math.min(31,Math.max(1,+$("pVenc").value||1));
@@ -720,7 +750,11 @@ document.addEventListener("click",e=>{
   else if(a==="st"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===id);
     if(b.dataset.st==="c"&&+x.val>0){folhaPag("ag",id,k(ano,mes,dSel),"dia");return}
     x.st=b.dataset.st;delete x.ex;if(x.st!=="c"){delete x.pg;delete x.pend}if(x.st!=="a")delete x.cf;salvar();desenhar();folhaDia(dSel)}
-  else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;autoPl();$("fVal").value=F.val;desenharForm()}
+  else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;if(!F._fora)autoPl();$("fVal").value=F.val;desenharForm()}
+  else if(a==="fOpt"){lerForm();const v=b.dataset.ids;
+    if(v==="fora"){F.pl=[];F._fora=true;F.val=sv(F.sv).preco}
+    else{const ids=v.split(",");F.pl=ids;F._fora=false;F.sv=ids.length>1?(servJunto(ids)?.id||ids[0]):ids[0];F.val=0}
+    $("fVal").value=F.val;desenharForm()}
   else if(a==="fPl"){lerForm();const i=F.pl.indexOf(id);if(i>=0)F.pl.splice(i,1);else F.pl.push(id);
     if(F.pl.length>1){const j=servJunto(F.pl);if(j)F.sv=j.id}else if(F.pl.length===1)F.sv=F.pl[0];
     F.val=F.pl.length?0:sv(F.sv).preco;$("fVal").value=F.val;desenharForm()}
@@ -758,7 +792,7 @@ document.addEventListener("click",e=>{
     if(!F.h){$("fAviso").textContent="Escolha um horário.";return}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(F._d)){$("fAviso").textContent="Escolha a data.";return}
     const velho=k(ano,mes,dSel),novo=F._d;
-    delete F.ex;delete F._cid;delete F._d;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
+    delete F.ex;delete F._cid;delete F._d;delete F._fora;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
     if(F.id){delete F.fx;S.ag[velho]=(S.ag[velho]||[]).filter(z=>z.id!==F.id);if(!S.ag[velho].length)delete S.ag[velho]}else F.id=uid();
     (S.ag[novo]=S.ag[novo]||[]).push(F);
     ano=+novo.slice(0,4);mes=+novo.slice(5,7)-1;dv=new Date(ano,mes,+novo.slice(8,10));
@@ -810,9 +844,11 @@ document.addEventListener("input",e=>{
   if(e.target.id==="cBusca"){busca=e.target.value;listarCli()}
   if(e.target.id==="pHora"&&$("pHoraP")&&!$("pHoraP").dataset.mexeu)$("pHoraP").value=e.target.value;
   if(e.target.id==="pHoraP")e.target.dataset.mexeu=1;
+  if(e.target.closest&&e.target.closest("#ciPlanoBox")&&F&&F.plano){lerPlanoCli();prever()}
   if(e.target.id==="fData"&&F&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){lerForm();F._d=e.target.value;desenharForm()}
 });
 document.addEventListener("change",e=>{
+  if(e.target.closest&&e.target.closest("#ciPlanoBox")&&e.target.id!=="pFixo"&&F&&F.plano){lerPlanoCli();prever()}
   if(e.target.id==="fTemPlano"&&F){lerForm();F._np=e.target.checked;
     if(F._np&&!F._plano){F._plano=planoPadrao();F._plano.ativo=true;F._plano.fixo={on:false,dia:new Date(F._d+"T12:00").getDay(),h:F.h||"09:00",of:0}}
     autoPl();$("fVal").value=F.val;desenharForm()}if((e.target.id==="ciPlano"||e.target.id==="pFixo")&&F){lerPlanoCli();desenharPlanoCli()}
