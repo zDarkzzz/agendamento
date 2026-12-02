@@ -76,7 +76,11 @@ h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
 .g-num em{font-style:normal;font-size:.65rem;background:var(--soft);color:var(--accent);border-radius:8px;padding:0 5px}
 .etq{display:block;border-radius:6px;padding:2px 5px;font-size:.68rem;line-height:1.25;color:var(--tagink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .etq.f{opacity:.45;text-decoration:line-through}
-.etq.c::after{content:" ✓"}
+.etq .ok,.etq .din{margin-right:2px}
+.hit .ok,.hit .din{margin-right:4px}
+.etq .ok,.hit .ok{color:light-dark(#2f8a4a,#8fd19e);font-weight:800}.etq .din,.hit .din{color:light-dark(#b3261e,#ff9a9a);font-weight:800}
+.ag.feito{background:color-mix(in srgb,var(--fc) 16%,var(--card))}.ag.feito .h{color:var(--muted)}
+.ag.devendo{outline:1.5px dashed #b3261e;outline-offset:-1.5px}
 .mais{font-size:.65rem;color:var(--muted);font-weight:700}
 .pdfbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-2px 0 12px}
 .sec{font-size:1rem;margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
@@ -188,7 +192,7 @@ details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;
 @media (max-width:560px){
   .g-dia{min-height:74px;padding:3px}
   .g-num{font-size:.85rem}
-  .etq{font-size:.62rem;padding:1px 3px;text-align:center}.etq i{display:none}
+  .etq{font-size:.62rem;padding:1px 2px;text-align:center;letter-spacing:-.2px}.etq .ok,.etq .din{margin-right:1px}.etq i{display:none}
   .ganhos th,.ganhos td{padding-inline:7px;font-size:.84rem}
 }
 </style>
@@ -314,6 +318,10 @@ function atendsDe(nome){const l=[];for(const d in S.ag)for(const x of S.ag[d])if
 const sv=id=>S.serv.find(x=>x.id===id)||{nome:"(serviço removido)",cor:11,dur:60,preco:0};
 const cor=id=>hx(sv(id).cor);
 const tc=id=>`background:${cor(id)};color:${tinta(cor(id))}`;
+// etiqueta: agendado com a cor cheia; concluído clarinho com ✓; atendida sem pagar com $ e borda vermelha tracejada
+function tagAg(x){if(x.st!=="c")return {st:tc(x.sv),pre:""};
+  return {st:`background:color-mix(in srgb,${cor(x.sv)} 35%,var(--card));color:var(--muted)${x.pend?";outline:1.5px dashed #b3261e;outline-offset:-1.5px":""}`,
+    pre:x.pend?`<span class="din">$</span>`:`<span class="ok">✓</span>`}}
 const doDia=key=>(S.ag[key]||[]).slice().sort((x,y)=>min(x.h)-min(y.h));
 const STN={a:"Agendado",c:"Concluído",f:"Faltou"};
 const nomeSalao=()=>String(S.cfg.nome||"").trim();
@@ -417,7 +425,7 @@ function desenhar(){
     const l=doDia(k(ano,mes,d)),hj=ano===hoje.getFullYear()&&mes===hoje.getMonth()&&d===hoje.getDate();
     h+=`<button class="g-dia${hj?" hj":""}" data-act="dia" data-d="${d}" aria-label="Dia ${d}, ${l.length} horários">
       <span class="g-num">${d}${l.length?`<em>${l.length}</em>`:""}</span>
-      ${l.slice(0,lim).map(x=>`<span class="etq ${x.st}" style="${tc(x.sv)}">${x.h}<i style="font-style:normal"> ${esc(x.cli.split(" ")[0])}</i></span>`).join("")}
+      ${l.slice(0,lim).map(x=>{const t=tagAg(x);return `<span class="etq ${x.st}" style="${t.st}">${t.pre}${lim===2?x.h.replace(/^0/,""):x.h}<i style="font-style:normal"> ${esc(x.cli.split(" ")[0])}</i></span>`}).join("")}
       ${l.length>lim?`<span class="mais">+${l.length-lim}</span>`:""}</button>`;
   }
   $("grade").innerHTML=h;
@@ -442,7 +450,7 @@ function desenhar(){
   const la=(S.ag[amK]||[]).filter(x=>x.st==="a"),nc=la.filter(x=>x.cf).length;
   $("confBar").innerHTML=la.length?`<button class="btn${nc<la.length?" pri":""}" data-act="conf">${nc<la.length?`Confirmar horários de amanhã (${nc} de ${la.length} confirmados)`:(la.length===1?"Amanhã: o horário está confirmado":`Amanhã: todos os ${la.length} horários confirmados`)}</button>`:"";
   desenharGanhosExtra(mn);
-  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(nomeAg(x))}${x.st!=="a"||x.cf?" · "+stTxt(x):""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
+  $("hojeLista").innerHTML=lh.length?lh.map(x=>{const t=tagAg(x);return `<button class="hit" data-act="hojeDia" style="${t.st}"><b>${t.pre}${x.h}</b><span>${esc(x.cli)}<br>${esc(nomeAg(x))}${x.st!=="a"||x.cf?" · "+stTxt(x):""}</span></button>`}).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
 }
 
 let dSel=null;
@@ -452,7 +460,7 @@ function folhaDia(d){
   abrirFolha(`<h2>${SEML[dt.getDay()]}, ${d} de ${dt.toLocaleDateString("pt-BR",{month:"long"})}</h2>
    ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+durAg(x));
      const tel=telDe(x),msg=msgConf(x,key);
-     return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
+     return `<div class="ag${x.st==="c"?" feito":""}${x.pend?" devendo":""}" style="border-left-color:${cor(x.sv)};--fc:${cor(x.sv)}"><div class="h">${x.st==="c"?(x.pend?`<span style="color:#b3261e">$</span> `:`<span style="color:light-dark(#2f8a4a,#8fd19e)">✓</span> `):""}${x.h}<small>até ${fim}</small></div>
       <div><div class="q">${esc(x.cli)}<span class="st${x.pend?" pend":x.st==="a"&&x.cf?" cf":""}">${stTxt(x)}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
       <div class="d">${x.pl&&x.pl.length?"Plano: "+esc(nomeOp(x.pl))+(+x.val?" · "+brl(x.val):""):esc(nomeAg(x))+" · "+brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
