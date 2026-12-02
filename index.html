@@ -24,6 +24,7 @@
   --accent-ink:light-dark(#fff,#1b1719);--soft:light-dark(#faf3f6,#2e262a);--tagink:#1f2328}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;margin:0;padding:0}
+[hidden]{display:none!important}
 body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
   padding:16px 12px calc(96px + env(safe-area-inset-bottom));max-width:1000px;margin:0 auto;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -472,9 +473,13 @@ let F=null; // formulário em edição
 function folhaForm(id){
   const key=k(ano,mes,dSel),x=id?(S.ag[key]||[]).find(a=>a.id===id):null;
   F=x?{...x,pl:[...(x.pl||[])]}:{id:null,h:"",cli:"",tel:"",sv:S.serv[0]?.id,val:S.serv[0]?.preco||0,st:"a",obs:"",pl:[]};
-  F._cid=achaCli(F.cli)?.id||"";F._d=key;
+  F._cid=achaCli(F.cli)?.id||"";F._d=key;F._tipo=x?(x.pl&&x.pl.length?"pac":"av"):"";
   const clientes=S.cli.map(c=>c.nome).sort((p,q)=>p.localeCompare(q,"pt-BR"));
   abrirFolha(`<h2>${x?"Editar horário":"Novo horário"}</h2>
+   <label>O atendimento é:</label>
+   <div class="pops" id="fTipo"><button class="pop" data-act="fTipo" data-v="pac"><b>Pacote mensal</b><small>4 semanas de mão e pé</small></button>
+     <button class="pop" data-act="fTipo" data-v="av"><b>Avulso</b><small>um atendimento, cobrado à parte</small></button></div>
+   <div id="fResto">
    <label for="fData">Data</label><input id="fData" type="date" value="${key}">
    <label for="fCli">Cliente</label><input id="fCli" list="lCli" value="${esc(F.cli)}" placeholder="Nome da cliente" autocomplete="off">
    <div class="vazio" id="fCliObs" style="margin-top:4px"></div>
@@ -485,10 +490,11 @@ function folhaForm(id){
    <label id="lSv">Serviço</label><div class="chips" id="fSv"></div>
    <label>Horário</label><div class="slots" id="fSlots"></div>
    <div class="linha"><div><label for="fH">Outro horário</label><input id="fH" type="time" value="${esc(F.h)}"></div>
-     <div><label for="fVal">Valor (R$)</label><input id="fVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F.val}"></div></div>
+     <div id="fValBox"><label for="fVal">Valor (R$)</label><input id="fVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F.val}"></div></div>
    <div class="aviso" id="fAviso"></div>
    ${F.st==="c"?`<label for="fPg">Forma de pagamento</label><select id="fPg"><option value="">Não informado</option>${Object.entries(FP).map(([v,t])=>`<option value="${v}"${F.pg===v?" selected":""}>${t}</option>`).join("")}</select>`:""}
    <label for="fObs">Observação</label><textarea id="fObs" maxlength="140" placeholder="Ex.: cor do esmalte, decoração">${esc(F.obs)}</textarea>
+   </div>
    <div class="acoes">${x?`<button class="btn perigo" data-act="excluir">Excluir</button>`:""}
      <button class="btn" data-act="voltar">Voltar</button><button class="btn pri" data-act="salvarAg" id="btSalvarAg">Salvar</button></div>`);
   desenharForm();
@@ -499,6 +505,12 @@ function ocupados(){
 }
 function conflito(h){const s=min(h),e=s+durAg(F);return ocupados().some(([a,b])=>s<b&&e>a)}
 function desenharForm(){
+  document.querySelectorAll("#fTipo .pop").forEach(e=>e.classList.toggle("sel",e.dataset.v===F._tipo));
+  $("fResto").hidden=!F._tipo;$("btSalvarAg").hidden=!F._tipo;if(!F._tipo)return;
+  {const c0=achaCli(F.cli);
+   if(F._tipo==="pac"){if(planoAtivo(c0))F._np=false;else{F._np=true;if(!F._plano){F._plano=planoPadrao();F._plano.ativo=true}}
+     if(!F.pl.length){autoPl();const p=planoDoForm();if(!F.pl.length&&p){F.pl=[p.itens[0].sv];F.sv=svDe(F.pl)}F.val=0;if($("fVal"))$("fVal").value=0}}
+   else{F._np=false;if(F.pl.length){F.pl=[];F.val=sv(F.sv).preco;if($("fVal"))$("fVal").value=F.val}}}
   $("fSv").innerHTML=S.serv.map(s=>`<button class="chip${s.id===F.sv?" sel":""}" data-act="fSv" data-id="${s.id}" style="background:${hx(s.cor)};color:${tinta(hx(s.cor))}">${esc(s.nome)}</button>`).join("");
   const {ini,fim,passo}=S.cfg;let h="";
   for(let t=min(ini);t+durAg(F)<=min(fim);t+=(+passo||30)){const v=hm(t);
@@ -506,12 +518,10 @@ function desenharForm(){
   $("fSlots").innerHTML=h||`<span class="vazio">Ajuste o horário de atendimento em Ajustes.</span>`;
   $("fH").value=F.h;
   const c=achaCli(F.cli),pc=planoDoForm();
-  $("fNovoPlano").innerHTML=planoAtivo(c)?"":`<label class="chk"><input type="checkbox" id="fTemPlano"${F._np?" checked":""}> Cliente com plano mensal (pacote de 4 semanas)</label>`
-    +(F._np?`<div class="linha"><div><label for="fPlVal">Valor do pacote (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div>
-      <div></div></div>
-      <p class="vazio" style="margin-top:6px">Pacote de 4 semanas com ${esc(F._plano.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}, a partir da 1ª sessão. Depois de escolher a 1ª sessão, você monta as 4 semanas na próxima tela.</p>`:"");
+  $("fNovoPlano").innerHTML=F._tipo==="pac"&&!planoAtivo(c)?`<div class="linha"><div><label for="fPlVal">Valor do pacote (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div><div></div></div>
+      <p class="vazio" style="margin-top:6px">Cliente nova no pacote: ${esc(F._plano.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))} em 4 semanas. Escolha como é a 1ª sessão e o horário; depois você monta as 4 semanas.</p>`:"";
   const pk=pacoteForm();
-  if(pc){const u=usoPlano(pk&&pk.id,F.id);
+  if(pc&&F._tipo==="pac"){const u=usoPlano(pk&&pk.id,F.id);
     const its=pc.itens.map(it=>it.sv),ops=[[its[0]]];if(its.length>1)ops.push(its.slice());its.slice(1).forEach(i=>ops.push([i]));
     const igual=ids=>ids.length===F.pl.length&&ids.every(i=>F.pl.includes(i));
     let info="";
@@ -520,12 +530,12 @@ function desenharForm(){
       info=`<p class="vazio" style="margin-top:6px">Pacote de ${br5(pk.ini)} a ${br5(pk.fim)}. ${F.pl.length?"Depois deste horário, restam":"Restam"}: ${esc(resta)}</p>`
         +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões deste pacote já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
     else info=`<p class="vazio" style="margin-top:6px"><b>Este dia ainda não tem pacote.</b> Escolha como é a 1ª sessão e toque em <b>Continuar</b>: abre a tela para você montar as 4 semanas do pacote, conferindo cada data e horário.</p>`;
-    $("fPlano").innerHTML=`<label>Este horário é do plano${F.cli?" de "+esc(F.cli):""}?</label><div class="pops">`
+    $("fPlano").innerHTML=`<label>Como é esta sessão do pacote${F.cli?" de "+esc(F.cli):""}?</label><div class="pops">`
       +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>Plano: ${esc(nomeOp(ids))}</b><small>${durAg({sv:svDe(ids),pl:ids})} min</small></button>`).join("")
-      +`<button class="pop${F.pl.length?"":" sel"}" data-act="fOpt" data-ids="fora"><b>Fora do plano</b><small>cobrar à parte</small></button></div>`+info}
+      +`</div>`+info}
   else $("fPlano").innerHTML="";
-  const verSv=!pc||!F.pl.length;$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;
-  $("btSalvarAg").textContent=pc&&F.pl.length&&!pk?"Continuar: montar as 4 semanas":"Salvar";
+  const verSv=F._tipo!=="pac";$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;$("fValBox").hidden=!verSv;
+  $("btSalvarAg").textContent=F._tipo==="pac"&&pc&&F.pl.length&&!pk?"Continuar: montar as 4 semanas":"Salvar";
   $("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
 }
 const nomeOp=ids=>ids.length>1?(servJunto(ids)?.nome||ids.map(i=>sv(i).nome).join(" + ")):sv(ids[0]).nome;
@@ -795,6 +805,9 @@ document.addEventListener("click",e=>{
     if(b.dataset.st==="c"&&+x.val>0){folhaPag("ag",id,k(ano,mes,dSel),"dia");return}
     x.st=b.dataset.st;delete x.ex;if(x.st!=="c"){delete x.pg;delete x.pend}if(x.st!=="a")delete x.cf;salvar();desenhar();folhaDia(dSel)}
   else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;if(!F._fora)autoPl();$("fVal").value=F.val;desenharForm()}
+  else if(a==="fTipo"){lerForm();F._tipo=b.dataset.v;
+    if(F._tipo==="av"){F.pl=[];F._fora=true;F.val=sv(F.sv).preco}else{F._fora=false;F.pl=[]}
+    $("fVal").value=F.val;desenharForm()}
   else if(a==="fOpt"){lerForm();const v=b.dataset.ids;
     if(v==="fora"){F.pl=[];F._fora=true;F.val=sv(F.sv).preco}
     else{const ids=v.split(",");F.pl=ids;F._fora=false;F.sv=ids.length>1?(servJunto(ids)?.id||ids[0]):ids[0];F.val=0}
@@ -904,7 +917,7 @@ document.addEventListener("input",e=>{
     document.querySelectorAll(".slot").forEach(s=>s.classList.toggle("sel",s.dataset.h===F.h))}
   if(e.target.id==="fCli"){const c=achaCli(e.target.value);
     $("fCliObs").textContent=c&&c.obs?"Obs. da cliente: "+c.obs:"";if(c&&c.tel&&!$("fTel").value)$("fTel").value=c.tel;
-    if((c?.id||"")!==F._cid){lerForm();F._cid=c?.id||"";autoPl();$("fVal").value=F.val;desenharForm()}
+    if((c?.id||"")!==F._cid){lerForm();F._cid=c?.id||"";if(F._tipo==="pac"){F.pl=[];}else if(F._tipo==="av"){F.pl=[]}desenharForm();$("fVal").value=F.val}
     else if(!!F.cli!==!!e.target.value.trim()){lerForm();desenharForm()}}
   if(e.target.id==="cBusca"){busca=e.target.value;listarCli()}
   if(e.target.classList&&e.target.classList.contains("mH")&&MT){lerMontar();atualizaMontar()}
