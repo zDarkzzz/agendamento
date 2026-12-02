@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#8a2a5b">
+<meta name="description" content="Agenda de clientes com cores por serviço, ganhos do dia, da semana e do mês e relatório em PDF.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agendamento">
+<title>Agendamento de Clientes</title>
+<style>
+/* VOICE: caderno de agenda do salão, leve e prático
+   IDEA: o mesmo calendário com etiquetas, agora com um esmalte por serviço
+   PICTURE: a grade do mês com etiquetas coloridas de horário e cliente
+   COLOUR and TYPE: fundo creme, cartões brancos, vinho como destaque, 12 cores de esmalte; fonte do sistema
+   LAYOUT: hoje no topo, legenda dos serviços, resumo, grade; folha que sobe de baixo para editar */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f1ec,#1b1719);--card:light-dark(#fff,#262124);--ink:light-dark(#1f2328,#f1ecee);
+  --muted:light-dark(#6b7078,#a9a1a6);--line:light-dark(#e3ded6,#3a3337);--accent:light-dark(#8a2a5b,#e58bb8);
+  --accent-ink:light-dark(#fff,#1b1719);--soft:light-dark(#faf3f6,#2e262a);--tagink:#1f2328}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  padding:16px 12px 48px;max-width:1000px;margin:0 auto;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:.85rem;margin-top:2px}
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.btn{border:1px solid var(--line);background:var(--card);min-height:40px;padding:0 12px;border-radius:10px;cursor:pointer;font-weight:600;font-size:.85rem}
+.btn:focus-visible,.leg:focus-visible,.g-dia:focus-visible,.slot:focus-visible,.cbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+/* Hoje */
+.hoje{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:14px 0}
+.hoje h2{font-size:.95rem;flex:1;text-align:center;line-height:1.25}.hoje h2::first-letter{text-transform:uppercase}
+.hcab{display:flex;align-items:center;gap:8px;margin-bottom:10px}.sq{width:40px;padding:0;font-size:1.15rem;flex:none}
+.hvz{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hlist{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.hit{flex:none;display:flex;gap:8px;align-items:center;border-radius:10px;padding:8px 10px;color:var(--tagink);cursor:pointer;border:0;text-align:left}
+.hit b{font-size:1.05rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hit span{font-size:.8rem;line-height:1.2}
+.vazio{color:var(--muted);font-size:.85rem}
+/* Navegação */
+.nav{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px;gap:8px}
+.nav .sq{width:40px;padding:0;font-size:1.15rem}
+.mes{font-size:1.15rem;font-weight:750;text-align:center}.mes::first-letter,.folha h2::first-letter{text-transform:uppercase}
+/* Legenda */
+.legenda{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+.leg{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:20px;font-size:.8rem;font-weight:600;cursor:pointer;min-height:34px}
+.leg i{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+.leg small{color:var(--muted);font-weight:600;white-space:nowrap}
+.leg.add{border-style:dashed;color:var(--accent)}
+/* Resumo */
+.resumo{margin-bottom:12px}
+.ganhos{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;border-spacing:0;overflow:hidden}
+.ganhos th{font-size:.72rem;color:var(--muted);font-weight:700;text-align:right;padding:8px 10px 4px;white-space:nowrap}
+.ganhos th:first-child,.ganhos td:first-child{text-align:left}
+.ganhos td{padding:8px 10px;border-top:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ganhos td:first-child b{display:block;font-size:.9rem}.ganhos td small{display:block;color:var(--muted);font-size:.72rem}
+.ganhos .rec{font-weight:750;color:var(--accent)}
+.ganhos tr.mesl td{background:var(--soft);font-weight:700}
+.res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.res small{color:var(--muted);font-size:.75rem;display:block}
+.res b{font-size:clamp(1rem,3.4vw,1.25rem);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Grade */
+.grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.g-sem{text-align:center;font-size:.72rem;font-weight:700;color:var(--muted);padding:4px 0}
+.g-dia{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:96px;padding:5px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:3px}
+.g-dia.fora{visibility:hidden}
+.g-dia.hj{border:2px solid var(--accent)}
+.g-num{font-weight:750;font-size:.95rem;display:flex;justify-content:space-between;align-items:center}
+.g-num em{font-style:normal;font-size:.65rem;background:var(--soft);color:var(--accent);border-radius:8px;padding:0 5px}
+.etq{display:block;border-radius:6px;padding:2px 5px;font-size:.68rem;line-height:1.25;color:var(--tagink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.etq.f{opacity:.45;text-decoration:line-through}
+.etq.c::after{content:" ✓"}
+.mais{font-size:.65rem;color:var(--muted);font-weight:700}
+.pdfbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-2px 0 12px}
+.sec{font-size:1rem;margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+.nota{font-size:.75rem;color:var(--muted);margin-top:10px}
+/* Folha */
+.fundo{position:fixed;inset:0;background:rgba(20,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.fundo.on{display:flex}
+.folha{background:var(--card);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px 22px;max-height:92vh;overflow-y:auto;animation:sobe .2s ease-out}
+@keyframes sobe{from{transform:translateY(30px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){.folha{animation:none}}
+.folha h2{font-size:1.1rem;margin-bottom:10px}
+.folha label{display:block;font-size:.78rem;font-weight:700;color:var(--muted);margin:12px 0 5px}
+.folha input,.folha select,.folha textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;background:var(--bg)}
+.folha textarea{resize:none;height:70px}
+.linha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cores{display:flex;flex-wrap:wrap;gap:8px}
+.cbtn{width:36px;height:36px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)}
+.folha .cbtn.outra{margin:0}.cbtn.outra{background:conic-gradient(#ff6f7d,#ffe27a,#8fd19e,#7fdccf,#8ec5ff,#c4a8ff,#f48fe0,#ff6f7d);position:relative;overflow:hidden;display:inline-block}
+.cbtn.outra input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);opacity:0;cursor:pointer;border:0;padding:0}
+.cbtn.sel{border-color:var(--ink);transform:scale(1.08)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid transparent;border-radius:18px;padding:6px 10px;font-size:.8rem;font-weight:700;cursor:pointer;color:var(--tagink)}
+.chip.sel{border-color:var(--ink)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.slot{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 0;font-size:.85rem;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
+.slot.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.slot:disabled{opacity:.35;text-decoration:line-through;cursor:not-allowed}
+.aviso{color:#b3261e;font-size:.8rem;margin-top:6px;min-height:1em}
+.acoes{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.acoes .btn{flex:1;min-height:46px}
+.btn.perigo{color:#b3261e}
+.ag{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;border-left-width:8px}
+.ag .h{font-size:1.2rem;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ag .h small{display:block;font-size:.7rem;color:var(--muted);font-weight:600}
+.ag .q{font-weight:700}
+.ag .d{font-size:.82rem;color:var(--muted)}
+.ag .bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ag .bt .btn{min-height:36px;font-size:.78rem;padding:0 10px}
+.ag .bt a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.st{display:inline-block;font-size:.68rem;font-weight:700;border-radius:8px;padding:1px 6px;margin-left:4px;background:var(--soft);color:var(--accent)}
+@media (max-width:560px){
+  .g-dia{min-height:74px;padding:3px}
+  .g-num{font-size:.85rem}
+  .etq{font-size:.62rem;padding:1px 3px;text-align:center}.etq i{display:none}
+  .ganhos th,.ganhos td{padding-inline:7px;font-size:.84rem}
+}
+</style>
+</head>
+<body>
+
+<div class="topo">
+  <div>
+    <h1>Agendamento de Clientes</h1>
+    <p class="sub">Toque em um dia para ver e marcar horários.</p>
+  </div>
+</div>
+
+<section class="hoje"><div class="hcab"><button class="btn sq" id="dAnt" aria-label="Dia anterior">‹</button><h2 id="hojeTit">Hoje</h2><button class="btn sq" id="dProx" aria-label="Próximo dia">›</button></div><div class="hlist" id="hojeLista"></div></section>
+
+<div class="nav">
+  <button class="btn sq" id="ant" aria-label="Mês anterior">‹</button>
+  <div class="mes" id="mes"></div>
+  <div style="display:flex;gap:6px">
+    <button class="btn" id="irHoje">Hoje</button>
+    <button class="btn sq" id="prox" aria-label="Próximo mês">›</button>
+  </div>
+</div>
+
+<div class="grade" id="grade"></div>
+<p class="nota" id="nota"></p>
+
+<h3 class="sec">Ganhos</h3>
+<div class="resumo" id="resumo"></div>
+<div class="pdfbar"><button class="btn" id="pdf">Salvar mês em PDF</button><span class="vazio" id="pdfMsg" aria-live="polite"></span></div>
+
+<h3 class="sec">Serviços, cores e valores</h3>
+<p class="vazio" style="margin-bottom:8px">Toque em um serviço para mudar o nome, o valor, o tempo ou a cor.</p>
+<div class="legenda" id="legenda"></div>
+
+<h3 class="sec">Ajustes e cópia de segurança</h3>
+<button class="btn" data-act="ajustes">Horário de atendimento e cópia de segurança</button>
+
+<div class="fundo" id="fundo"><div class="folha" id="folha" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const PAL=[["Rosa","#ffa6cf"],["Magenta","#f48fe0"],["Lilás","#c4a8ff"],["Azul","#8ec5ff"],["Turquesa","#7fdccf"],["Verde","#8fd19e"],
+  ["Lima","#d3ea74"],["Amarelo","#ffe27a"],["Laranja","#ffb877"],["Coral","#ff9a8a"],["Vermelho","#ff6f7d"],["Areia","#d9cbb8"],
+  ["Rosa bebê","#ffd1e3"],["Pink","#ff4fa3"],["Bordô","#a8325e"],["Lavanda","#e3d6ff"],["Uva","#8a5cd1"],["Céu","#c4e6ff"],
+  ["Marinho","#3d6fd9"],["Menta","#bdf2df"],["Esmeralda","#2fae7a"],["Oliva","#b3b66a"],["Mostarda","#e8b33f"],["Pêssego","#ffd6b5"],
+  ["Terracota","#d9784a"],["Nude","#ecccb4"],["Chocolate","#8f5f3f"],["Dourado","#e3c066"],["Prata","#d6d9de"],["Grafite","#5f646d"]];
+const hx=c=>typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c)?c:(PAL[c]||PAL[11])[1];
+const tinta=h=>{const n=parseInt(h.slice(1),16),l=(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255;return l<0.55?"#ffffff":"#1f2328"};
+const SEM=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const SEML=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+const CHAVE="agenda-unhas-v1";
+const brl=v=>(+v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const k=(a,m,d)=>`${a}-${pad(m+1)}-${pad(d)}`;
+const min=h=>{const[a,b]=(h||"0:0").split(":");return +a*60+ +b};
+const hm=x=>`${pad(Math.floor(x/60))}:${pad(x%60)}`;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const hoje=new Date();let ano=hoje.getFullYear(),mes=hoje.getMonth();
+const hoje0=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());let dv=new Date(hoje0);
+
+function padrao(){
+  const serv=[["Pé e mão",55,90,0],["Só mão",30,45,2],["Só pé",30,45,3],["Esmaltação em gel",60,60,1],
+    ["Alongamento",130,150,10],["Manutenção",80,90,8],["Blindagem",70,60,4],["Spa dos pés",45,60,5]]
+    .map(([nome,preco,dur,cor])=>({id:uid(),nome,preco,dur,cor}));
+  const ag={},a=hoje.getFullYear(),m=hoje.getMonth();
+  const ex=[[2,"09:00","Ana Paula",0],[2,"14:00","Juliana",4],[3,"10:00","Márcia",3],[5,"08:30","Bruna",1],[5,"10:00","Carla",0],
+    [5,"15:00","Fernanda",5],[9,"13:00","Patrícia",6],[12,"09:00","Renata",7],[12,"11:00","Ana Paula",2],[16,"16:00","Juliana",5],
+    [19,"09:00","Sônia",0],[19,"10:30","Lúcia",1],[19,"14:00","Carla",4],[23,"10:00","Márcia",0]];
+  ex.forEach(([d,h,cli,s])=>{const key=k(a,m,d);(ag[key]=ag[key]||[]).push({id:uid(),h,cli,tel:"",sv:serv[s].id,val:serv[s].preco,
+    st:new Date(a,m,d)<new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate())?"c":"a",obs:"",ex:1})});
+  return {serv,ag,cfg:{ini:"08:00",fim:"19:00",passo:30}};
+}
+let S;
+try{S=JSON.parse(localStorage.getItem(CHAVE))}catch(e){}
+if(!S||!S.serv)S=padrao();
+const salvar=()=>{try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch(e){}};
+const sv=id=>S.serv.find(x=>x.id===id)||{nome:"(serviço removido)",cor:11,dur:60,preco:0};
+const cor=id=>hx(sv(id).cor);
+const tc=id=>`background:${cor(id)};color:${tinta(cor(id))}`;
+const doDia=key=>(S.ag[key]||[]).slice().sort((x,y)=>min(x.h)-min(y.h));
+const STN={a:"Agendado",c:"Concluído",f:"Faltou"};
+
+const $=id=>document.getElementById(id);
+const fundo=$("fundo"),folha=$("folha");
+function abrirFolha(html){folha.innerHTML=html;fundo.classList.add("on");folha.scrollTop=0}
+function fechar(){fundo.classList.remove("on")}
+
+function soma(d0,d1){let q=0,p=0,r=0;
+  for(let d=new Date(d0);d<=d1;d.setDate(d.getDate()+1))for(const x of S.ag[k(d.getFullYear(),d.getMonth(),d.getDate())]||[]){
+    if(x.st==="f")continue;q++;p+=+x.val||0;if(x.st==="c")r+=+x.val||0}
+  return{q,p,r}}
+function desenhar(){
+  $("mes").textContent=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}).replace(" De "," de ");
+  $("legenda").innerHTML=S.serv.map(s=>`<button class="leg" data-act="serv" data-id="${s.id}"><i style="background:${hx(s.cor)}"></i>${esc(s.nome)} <small>${brl(s.preco)}</small></button>`).join("")
+    +`<button class="leg add" data-act="serv">+ Serviço</button>`;
+  // ganhos do dia, da semana e do mês
+  const dd=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
+  const ws=new Date(dv.getFullYear(),dv.getMonth(),dv.getDate()-dv.getDay()),we=new Date(ws.getFullYear(),ws.getMonth(),ws.getDate()+6);
+  const ehHoje=+dv===+hoje0,ehSem=hoje0>=ws&&hoje0<=we;
+  let mn=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});mn=mn[0].toUpperCase()+mn.slice(1);
+  const lin=[[ehHoje?"Hoje":"Dia",dd(dv),soma(dv,dv),""],[ehSem?"Esta semana":"Semana",`${dd(ws)} a ${dd(we)}`,soma(ws,we),""],
+    ["Mês",mn,soma(new Date(ano,mes,1),new Date(ano,mes+1,0)),"mesl"]];
+  $("resumo").innerHTML=`<table class="ganhos"><thead><tr><th>Período</th><th>Atend.</th><th>Previsto</th><th>Recebido</th></tr></thead><tbody>`+
+    lin.map(([t,s,g,c])=>`<tr class="${c}"><td><b>${t}</b><small>${s}</small></td><td>${g.q}</td><td>${brl(g.p)}</td><td class="rec">${brl(g.r)}</td></tr>`).join("")+`</tbody></table>`;
+  // grade
+  const ini=new Date(ano,mes,1).getDay(),tot=new Date(ano,mes+1,0).getDate();
+  let h=SEM.map(s=>`<div class="g-sem">${s}</div>`).join("");
+  for(let i=0;i<ini;i++)h+=`<div class="g-dia fora"></div>`;
+  const lim=innerWidth<560?2:3;
+  for(let d=1;d<=tot;d++){
+    const l=doDia(k(ano,mes,d)),hj=ano===hoje.getFullYear()&&mes===hoje.getMonth()&&d===hoje.getDate();
+    h+=`<button class="g-dia${hj?" hj":""}" data-act="dia" data-d="${d}" aria-label="Dia ${d}, ${l.length} horários">
+      <span class="g-num">${d}${l.length?`<em>${l.length}</em>`:""}</span>
+      ${l.slice(0,lim).map(x=>`<span class="etq ${x.st}" style="${tc(x.sv)}">${x.h}<i style="font-style:normal"> ${esc(x.cli.split(" ")[0])}</i></span>`).join("")}
+      ${l.length>lim?`<span class="mais">+${l.length-lim}</span>`:""}</button>`;
+  }
+  $("grade").innerHTML=h;
+  const temEx=Object.values(S.ag).some(l=>l.some(x=>x.ex));
+  $("nota").innerHTML=temEx?`Os horários deste mês são exemplos. <button class="btn" data-act="limparEx" style="min-height:32px;margin-left:6px">Apagar exemplos</button>`:"Os dados ficam salvos só neste aparelho. Use Ajustes → Cópia de segurança de vez em quando.";
+  // hoje
+  const lh=doDia(k(dv.getFullYear(),dv.getMonth(),dv.getDate()));
+  const dif=Math.round((dv-hoje0)/864e5),rot=["Ontem","Hoje","Amanhã"][dif+1];
+  const dtxt=dv.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  $("hojeTit").textContent=rot?rot+", "+dtxt:dtxt;
+  const volta=dif?`<button class="btn" data-act="voltaHoje">Voltar para hoje</button>`:"";
+  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(sv(x.sv).nome)}${x.st!=="a"?" · "+STN[x.st]:""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
+}
+
+let dSel=null;
+function folhaDia(d){
+  dSel=d;const key=k(ano,mes,d),l=doDia(key),dt=new Date(ano,mes,d);
+  const tot=l.filter(x=>x.st!=="f").reduce((a,x)=>a+(+x.val||0),0);
+  abrirFolha(`<h2>${SEML[dt.getDay()]}, ${d} de ${dt.toLocaleDateString("pt-BR",{month:"long"})}</h2>
+   ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+(+s.dur||0));
+     const tel=(x.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
+     const msg=`Olá, ${x.cli}! Passando para confirmar seu horário de ${s.nome} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${pad(d)}/${pad(mes+1)}, às ${x.h}. Posso confirmar?`;
+     return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
+      <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}</span></div>
+      <div class="d">${esc(s.nome)} · ${brl(x.val)}${x.tel?" · "+esc(x.tel):""}</div>
+      ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
+      <div class="bt">
+        ${x.st!=="c"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="c">Concluído</button>`:`<button class="btn" data-act="st" data-id="${x.id}" data-st="a">Desfazer</button>`}
+        ${x.st==="a"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="f">Faltou</button>`:""}
+        <button class="btn" data-act="editar" data-id="${x.id}">Editar</button>
+        ${tel?`<a class="btn" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>`:""}
+      </div></div></div>`}).join("")
+     :`<p class="vazio">Nenhum horário neste dia.</p>`}
+   ${l.length?`<p class="d" style="color:var(--muted);font-size:.85rem">Total do dia: <b>${brl(tot)}</b></p>`:""}
+   <div class="acoes"><button class="btn" data-act="fechar">Fechar</button><button class="btn pri" data-act="novo">+ Novo horário</button></div>`);
+}
+
+let F=null; // formulário em edição
+function folhaForm(id){
+  const key=k(ano,mes,dSel),x=id?(S.ag[key]||[]).find(a=>a.id===id):null;
+  F=x?{...x}:{id:null,h:"",cli:"",tel:"",sv:S.serv[0]?.id,val:S.serv[0]?.preco||0,st:"a",obs:""};
+  const clientes=[...new Set(Object.values(S.ag).flat().map(a=>a.cli).filter(Boolean))].sort();
+  abrirFolha(`<h2>${x?"Editar horário":"Novo horário"} · dia ${dSel}</h2>
+   <label for="fCli">Cliente</label><input id="fCli" list="lCli" value="${esc(F.cli)}" placeholder="Nome da cliente" autocomplete="off">
+   <datalist id="lCli">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+   <label for="fTel">WhatsApp (com DDD)</label><input id="fTel" inputmode="tel" value="${esc(F.tel)}" placeholder="18 99999-9999">
+   <label>Serviço</label><div class="chips" id="fSv"></div>
+   <label>Horário</label><div class="slots" id="fSlots"></div>
+   <div class="linha"><div><label for="fH">Outro horário</label><input id="fH" type="time" value="${esc(F.h)}"></div>
+     <div><label for="fVal">Valor (R$)</label><input id="fVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F.val}"></div></div>
+   <div class="aviso" id="fAviso"></div>
+   <label for="fObs">Observação</label><textarea id="fObs" maxlength="140" placeholder="Ex.: cor do esmalte, decoração">${esc(F.obs)}</textarea>
+   <div class="acoes">${x?`<button class="btn perigo" data-act="excluir">Excluir</button>`:""}
+     <button class="btn" data-act="voltar">Voltar</button><button class="btn pri" data-act="salvarAg">Salvar</button></div>`);
+  desenharForm();
+}
+function ocupados(){
+  return (S.ag[k(ano,mes,dSel)]||[]).filter(a=>a.id!==F.id&&a.st!=="f").map(a=>[min(a.h),min(a.h)+(+sv(a.sv).dur||30)]);
+}
+function conflito(h){const s=min(h),e=s+(+sv(F.sv).dur||30);return ocupados().some(([a,b])=>s<b&&e>a)}
+function desenharForm(){
+  $("fSv").innerHTML=S.serv.map(s=>`<button class="chip${s.id===F.sv?" sel":""}" data-act="fSv" data-id="${s.id}" style="background:${hx(s.cor)};color:${tinta(hx(s.cor))}">${esc(s.nome)}</button>`).join("");
+  const {ini,fim,passo}=S.cfg;let h="";
+  for(let t=min(ini);t+(+sv(F.sv).dur||30)<=min(fim);t+=(+passo||30)){const v=hm(t);
+    h+=`<button class="slot${F.h===v?" sel":""}" data-act="slot" data-h="${v}" ${conflito(v)?"disabled":""}>${v}</button>`}
+  $("fSlots").innerHTML=h||`<span class="vazio">Ajuste o horário de atendimento em Ajustes.</span>`;
+  $("fH").value=F.h;
+  $("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
+}
+function lerForm(){F.cli=$("fCli").value.trim();F.tel=$("fTel").value.trim();F.val=+$("fVal").value||0;F.obs=$("fObs").value.trim();F.h=$("fH").value}
+
+function folhaServ(id){
+  const s=id?S.serv.find(x=>x.id===id):{id:null,nome:"",preco:0,dur:60,cor:S.serv.length%PAL.length};
+  F={...s};
+  abrirFolha(`<h2>${id?"Editar serviço":"Novo serviço"}</h2>
+   <label for="sNome">Nome do serviço</label><input id="sNome" value="${esc(s.nome)}" maxlength="30" placeholder="Ex.: Pé e mão">
+   <div class="linha"><div><label for="sPreco">Valor (R$)</label><input id="sPreco" type="number" step="0.01" min="0" inputmode="decimal" value="${s.preco}"></div>
+   <div><label for="sDur">Duração (min)</label><input id="sDur" type="number" step="5" min="5" value="${s.dur}"></div></div>
+   <label>Cor da etiqueta</label><div class="cores" id="sCores"></div><div class="vazio" id="sCorNome" style="margin-top:6px"></div>
+   <div class="acoes">${id?`<button class="btn perigo" data-act="excluirServ">Excluir</button>`:""}
+    <button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="salvarServ">Salvar</button></div>`);
+  pintarCores();
+}
+function pintarCores(){
+  const pers=typeof F.cor==="string";
+  $("sCores").innerHTML=PAL.map((c,i)=>`<button class="cbtn${i===F.cor?" sel":""}" data-act="cor" data-i="${i}" style="background:${c[1]}" aria-label="${c[0]}" title="${c[0]}"></button>`).join("")
+    +(pers?`<button class="cbtn sel" style="background:${hx(F.cor)}" aria-label="Cor escolhida" title="Cor escolhida"></button>`:"")
+    +`<label class="cbtn outra" title="Escolher qualquer outra cor"><input type="color" id="sCustom" value="${hx(F.cor)}" aria-label="Escolher qualquer outra cor"></label>`;
+  $("sCorNome").textContent=pers?"Cor escolhida por você ("+F.cor.toUpperCase()+")":PAL[F.cor][0];
+}
+
+function folhaAjustes(){
+  const {ini,fim,passo}=S.cfg;
+  abrirFolha(`<h2>Ajustes</h2>
+   <div class="linha"><div><label for="cIni">Abre às</label><input id="cIni" type="time" value="${ini}"></div>
+   <div><label for="cFim">Fecha às</label><input id="cFim" type="time" value="${fim}"></div></div>
+   <label for="cPasso">Intervalo entre horários</label>
+   <select id="cPasso">${[15,20,30,45,60].map(p=>`<option value="${p}"${+passo===p?" selected":""}>${p} minutos</option>`).join("")}</select>
+   <div class="acoes"><button class="btn pri" data-act="salvarCfg">Salvar horário</button></div>
+   <label>Cópia de segurança</label>
+   <p class="vazio">Copie o texto abaixo e guarde (no WhatsApp, por exemplo). Para restaurar, cole no campo de baixo.</p>
+   <textarea id="bkOut" readonly style="margin-top:6px">${esc(JSON.stringify(S))}</textarea>
+   <div class="acoes"><button class="btn" data-act="copiar">Copiar cópia</button></div>
+   <textarea id="bkIn" placeholder="Cole aqui a cópia para restaurar" style="margin-top:10px"></textarea>
+   <div class="aviso" id="bkAviso"></div>
+   <div class="acoes"><button class="btn" data-act="restaurar">Restaurar</button><button class="btn" data-act="fechar">Fechar</button></div>`);
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  if(a==="dia"){dv=new Date(ano,mes,+b.dataset.d);desenhar();folhaDia(+b.dataset.d)}
+  else if(a==="hojeDia"||a==="hojeNovo"){ano=dv.getFullYear();mes=dv.getMonth();desenhar();folhaDia(dv.getDate());if(a==="hojeNovo")folhaForm(null)}
+  else if(a==="voltaHoje"){dv=new Date(hoje0);desenhar()}
+  else if(a==="fechar")fechar();
+  else if(a==="novo")folhaForm(null);
+  else if(a==="editar")folhaForm(id);
+  else if(a==="voltar")folhaDia(dSel);
+  else if(a==="st"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===id);x.st=b.dataset.st;delete x.ex;salvar();desenhar();folhaDia(dSel)}
+  else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;$("fVal").value=F.val;desenharForm()}
+  else if(a==="slot"){lerForm();F.h=b.dataset.h;desenharForm()}
+  else if(a==="salvarAg"){lerForm();
+    if(!F.cli){$("fAviso").textContent="Escreva o nome da cliente.";return}
+    if(!F.h){$("fAviso").textContent="Escolha um horário.";return}
+    const key=k(ano,mes,dSel),l=S.ag[key]=S.ag[key]||[];delete F.ex;
+    if(F.id){l[l.findIndex(z=>z.id===F.id)]=F}else{F.id=uid();l.push(F)}
+    salvar();desenhar();folhaDia(dSel)}
+  else if(a==="excluir"){const key=k(ano,mes,dSel);S.ag[key]=S.ag[key].filter(z=>z.id!==F.id);if(!S.ag[key].length)delete S.ag[key];salvar();desenhar();folhaDia(dSel)}
+  else if(a==="serv")folhaServ(id);
+  else if(a==="cor"){F.cor=+b.dataset.i;pintarCores()}
+  else if(a==="salvarServ"){F.nome=$("sNome").value.trim();F.preco=+$("sPreco").value||0;F.dur=+$("sDur").value||30;
+    if(!F.nome){$("sCorNome").textContent="Escreva o nome do serviço.";return}
+    if(F.id){Object.assign(S.serv.find(s=>s.id===F.id),F)}else{F.id=uid();S.serv.push(F)}
+    salvar();desenhar();fechar()}
+  else if(a==="excluirServ"){S.serv=S.serv.filter(s=>s.id!==F.id);salvar();desenhar();fechar()}
+  else if(a==="ajustes")folhaAjustes();
+  else if(a==="salvarCfg"){S.cfg={ini:$("cIni").value||"08:00",fim:$("cFim").value||"19:00",passo:+$("cPasso").value||30};salvar();b.textContent="Salvo ✓"}
+  else if(a==="copiar"){const t=$("bkOut");t.select();
+    (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>b.textContent="Copiado ✓",()=>{try{document.execCommand("copy");b.textContent="Copiado ✓"}catch(err){b.textContent="Selecione e copie"}})}
+  else if(a==="restaurar"){try{const n=JSON.parse($("bkIn").value);if(!n.serv||!n.ag)throw 0;S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};salvar();desenhar();fechar()}
+    catch(err){$("bkAviso").textContent="Esse texto não é uma cópia válida da agenda."}}
+  else if(a==="limparEx"){for(const key in S.ag){S.ag[key]=S.ag[key].filter(x=>!x.ex);if(!S.ag[key].length)delete S.ag[key]}salvar();desenhar()}
+});
+document.addEventListener("input",e=>{
+  if(e.target.id==="fH"&&F){F.h=e.target.value;$("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
+    document.querySelectorAll(".slot").forEach(s=>s.classList.toggle("sel",s.dataset.h===F.h))}
+  if(e.target.id==="fCli"){const n=e.target.value.trim();
+    const ult=Object.values(S.ag).flat().filter(x=>x.cli===n&&x.tel).pop();if(ult&&!$("fTel").value)$("fTel").value=ult.tel}
+});
+document.addEventListener("change",e=>{if(e.target.id==="sCustom"&&F){F.cor=e.target.value.toLowerCase();pintarCores()}});
+fundo.addEventListener("click",e=>{if(e.target===fundo)fechar()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")fechar()});
+$("ant").onclick=()=>{mes--;if(mes<0){mes=11;ano--}desenhar()};
+$("prox").onclick=()=>{mes++;if(mes>11){mes=0;ano++}desenhar()};
+$("irHoje").onclick=()=>{ano=hoje.getFullYear();mes=hoje.getMonth();dv=new Date(hoje0);desenhar()};
+const mudaDia=n=>{dv=new Date(dv.getFullYear(),dv.getMonth(),dv.getDate()+n);if(dv.getFullYear()!==ano||dv.getMonth()!==mes){ano=dv.getFullYear();mes=dv.getMonth()}desenhar()};
+$("dAnt").onclick=()=>mudaDia(-1);$("dProx").onclick=()=>mudaDia(1);
+// ===== Gerador de PDF próprio (sem biblioteca) =====
+const PDF=(()=>{
+  const W=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  const MAP={"–":"\x96","—":"\x97","•":"\x95","‘":"\x91","’":"\x92","“":"\x93","”":"\x94","…":"\x85"};
+  const limpa=s=>String(s??"").replace(/[  ]/g," ");
+  const wch=c=>{let n=c.charCodeAt(0);if(n>126)n=c.normalize("NFD").charCodeAt(0);return n>=32&&n<=126?W[n-32]:556};
+  const tw=(s,sz,b)=>[...limpa(s)].reduce((a,c)=>a+wch(c),0)*sz/1000*(b?1.07:1);
+  const enc=s=>[...s].map(c=>MAP[c]||(c.charCodeAt(0)<256?c:"?")).join("").replace(/[\\()]/g,m=>"\\"+m);
+  const rgb=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255].map(v=>v.toFixed(3)).join(" ")};
+  return()=>{
+    const pages=[];let cur=null;
+    const api={
+      page(){cur=[];pages.push(cur)},
+      usar(i){cur=pages[i]},
+      get n(){return pages.length},
+      rect(x,y,w,h,c){cur.push(`${rgb(c)} rg ${x.toFixed(2)} ${(842-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`)},
+      linha(x1,y,x2,c){cur.push(`${rgb(c)} RG 0.6 w ${x1} ${(842-y).toFixed(2)} m ${x2} ${(842-y).toFixed(2)} l S`)},
+      text(s,x,y,sz,o={}){
+        let t=limpa(s);const b=!!o.bold;
+        if(o.max&&tw(t,sz,b)>o.max){while(t.length>1&&tw(t+"…",sz,b)>o.max)t=t.slice(0,-1);t=t.trimEnd()+"…"}
+        if(o.align==="r")x-=tw(t,sz,b);
+        cur.push(`${rgb(o.cor||"#1f2328")} rg BT /${b?"F2":"F1"} ${sz} Tf ${x.toFixed(2)} ${(842-y).toFixed(2)} Td (${enc(t)}) Tj ET`)},
+      tw,
+      bytes(){
+        const objs=[];const add=s=>{objs.push(s);return objs.length};
+        add("<< /Type /Catalog /Pages 2 0 R >>");add("");
+        add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+        const kids=pages.map(p=>{const c=p.join("\n");const ci=add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+          return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`)});
+        objs[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+" 0 R").join(" ")}] /Count ${kids.length} >>`;
+        let out="%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";const off=[];
+        objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+        const x=out.length;
+        out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("");
+        out+=`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+        const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return u}
+    };
+    return api};
+})();
+
+function gerarPDF(a,m){
+  const P=PDF(),M=36,R=559,AC="#8a2a5b",MU="#6b7078",LN="#e3ded6";
+  let mt=new Date(a,m,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});mt=mt[0].toUpperCase()+mt.slice(1);
+  const ger=new Date().toLocaleDateString("pt-BR");
+  let y=0,naTabela=false;
+  const COL=[M+6,M+56,M+200,M+290,M+418];
+  const cab=()=>{P.rect(M,y,R-M,18,"#2b2b2b");
+    ["Horário","Cliente","Telefone","Serviço","Situação"].forEach((t,i)=>P.text(t,COL[i],y+12.5,8.5,{bold:1,cor:"#ffffff"}));
+    P.text("Valor",R-6,y+12.5,8.5,{bold:1,cor:"#ffffff",align:"r"});y+=22};
+  const nova=()=>{P.page();P.rect(0,0,595,72,AC);
+    P.text("Agendamento de Clientes",M,32,18,{bold:1,cor:"#ffffff"});P.text(mt,M,53,12,{cor:"#ffffff"});
+    P.text("Gerado em "+ger,R,53,9,{align:"r",cor:"#ffffff"});y=94;if(naTabela)cab()};
+  const cabe=h=>{if(y+h>842-50)nova()};
+  nova();
+  const pref=`${a}-${pad(m+1)}-`,dias=Object.keys(S.ag).filter(x=>x.startsWith(pref)&&S.ag[x].length).sort();
+  const todos=dias.flatMap(d=>S.ag[d]);
+  const val=todos.filter(x=>x.st!=="f");
+  const prev=val.reduce((s,x)=>s+(+x.val||0),0),rec=val.filter(x=>x.st==="c").reduce((s,x)=>s+(+x.val||0),0);
+  // caixas de resumo
+  const caixas=[["Atendimentos",String(val.length)],["Previsto no mês",brl(prev)],["Recebido",brl(rec)],["Faltas",String(todos.length-val.length)]];
+  const bw=(R-M-24)/4;
+  caixas.forEach(([l,v],i)=>{const x=M+i*(bw+8);P.rect(x,y,bw,50,"#f4f1ec");P.rect(x,y,3,50,AC);
+    P.text(l,x+10,y+17,8.5,{cor:MU});P.text(v,x+10,y+38,14,{bold:1,max:bw-16})});
+  y+=72;
+  // por serviço
+  P.text("Por serviço",M,y,12,{bold:1});y+=8;
+  const porSv={};val.forEach(x=>{const s=porSv[x.sv]=porSv[x.sv]||{q:0,t:0};s.q++;s.t+=+x.val||0});
+  const ids=Object.keys(porSv).sort((p,q)=>porSv[q].t-porSv[p].t);
+  if(!ids.length){y+=16;P.text("Nenhum atendimento neste mês.",M,y,10,{cor:MU});y+=10}
+  if(ids.length){P.text("Qtd.",R-110,y+12,8.5,{bold:1,cor:MU,align:"r"});P.text("Total",R,y+12,8.5,{bold:1,cor:MU,align:"r"});P.linha(M,y+17,R,LN)}
+  y+=32;
+  ids.forEach(id=>{cabe(18);const s=sv(id);P.rect(M,y-8.5,9,9,cor(id));P.text(s.nome,M+16,y,10,{max:300});
+    P.text(String(porSv[id].q),R-110,y,10,{align:"r"});P.text(brl(porSv[id].t),R,y,10,{align:"r"});P.linha(M,y+6,R,LN);y+=18});
+  y+=14;
+  // por semana
+  cabe(60);P.text("Por semana",M,y,12,{bold:1});
+  P.text("Atend.",R-220,y+20,8.5,{bold:1,cor:MU,align:"r"});P.text("Previsto",R-110,y+20,8.5,{bold:1,cor:MU,align:"r"});
+  P.text("Recebido",R,y+20,8.5,{bold:1,cor:MU,align:"r"});P.linha(M,y+25,R,LN);y+=40;
+  const ult=new Date(a,m+1,0);
+  for(let s=new Date(a,m,1-new Date(a,m,1).getDay());s<=ult;s=new Date(s.getFullYear(),s.getMonth(),s.getDate()+7)){
+    const i0=s<new Date(a,m,1)?new Date(a,m,1):s,f=new Date(s.getFullYear(),s.getMonth(),s.getDate()+6),i1=f>ult?ult:f;
+    const g=soma(i0,i1),fd=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
+    cabe(18);P.text(`${fd(i0)} a ${fd(i1)}`,M,y,10);P.text(String(g.q),R-220,y,10,{align:"r"});
+    P.text(brl(g.p),R-110,y,10,{align:"r"});P.text(brl(g.r),R,y,10,{align:"r",bold:1});P.linha(M,y+6,R,LN);y+=18}
+  y+=14;
+  // atendimentos dia a dia
+  cabe(80);P.text("Atendimentos do mês",M,y,12,{bold:1});y+=10;naTabela=true;cab();
+  const STX={a:"Agendado",c:"Concluído",f:"Faltou"};
+  dias.forEach(d=>{
+    const l=doDia(d),dt=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10));
+    cabe(40);
+    const sub=l.filter(x=>x.st!=="f").reduce((s,x)=>s+(+x.val||0),0);
+    const sl=SEML[dt.getDay()];
+    P.rect(M,y,R-M,18,"#f3e6ec");P.text(`${sl[0].toUpperCase()+sl.slice(1)}, ${d.slice(8,10)}/${d.slice(5,7)}`,M+6,y+12.5,9.5,{bold:1,cor:AC});
+    P.text(brl(sub),R-6,y+12.5,9.5,{bold:1,cor:AC,align:"r"});y+=18;
+    l.forEach(x=>{cabe(18);const s=sv(x.sv),c=x.st==="f"?MU:"#1f2328";const b=y+12;
+      P.text(x.h,COL[0],b,9.5,{bold:1,cor:c});P.text(x.cli,COL[1],b,9.5,{cor:c,max:138});
+      P.text(x.tel||"-",COL[2],b,9,{cor:MU,max:86});P.rect(COL[3],b-7.5,8,8,cor(x.sv));
+      P.text(s.nome,COL[3]+12,b,9.5,{cor:c,max:112});P.text(STX[x.st],COL[4],b,9,{cor:x.st==="c"?"#1f6b3a":x.st==="f"?"#b3261e":MU,bold:x.st!=="a"});
+      P.text(brl(x.val),R-6,b,9.5,{cor:c,align:"r"});P.linha(M,y+17,R,LN);y+=18;
+      if(x.obs){cabe(14);P.text("Obs.: "+x.obs,COL[1],y+7,8,{cor:MU,max:R-COL[1]-6});y+=13}});
+    y+=6});
+  if(!dias.length){P.text("Nenhum horário marcado neste mês.",M+6,y+10,10,{cor:MU})}
+  else{cabe(30);y+=4;P.rect(M,y,R-M,22,"#2b2b2b");P.text("Total previsto do mês",M+6,y+15,10,{bold:1,cor:"#ffffff"});
+    P.text(brl(prev),R-6,y+15,10,{bold:1,cor:"#ffffff",align:"r"})}
+  for(let i=0;i<P.n;i++){P.usar(i);P.linha(M,842-34,R,LN);P.text("Agendamento de Clientes – "+mt,M,842-22,8,{cor:MU});
+    P.text(`Página ${i+1} de ${P.n}`,R,842-22,8,{cor:MU,align:"r"})}
+  return P.bytes();
+}
+let DL=null;
+async function salvarPDF(){
+  const msg=$("pdfMsg");msg.textContent="Gerando PDF…";
+  let bytes;try{bytes=gerarPDF(ano,mes)}catch(e){msg.textContent="Não consegui gerar o PDF.";return}
+  const nm=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long"}).normalize("NFD").replace(/[̀-ͯ]/g,"");
+  const nome=`agendamento-${nm}-${ano}.pdf`;
+  if(DL){try{await DL.save({filename:nome,data:bytes});msg.textContent="PDF salvo."}
+    catch(e){msg.textContent=e&&e.code==="declined"?"Download cancelado.":"Não foi possível salvar o PDF aqui."}return}
+  try{const u=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const l=document.createElement("a");
+    l.href=u;l.download=nome;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+    msg.textContent="PDF gerado: "+nome}catch(e){msg.textContent="Não foi possível salvar o PDF aqui."}
+}
+$("pdf").onclick=salvarPDF;
+
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(desenhar,150)});
+desenhar();
+}
+// Funcionar sem internet (app instalado)
+if("serviceWorker" in navigator){addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
+</script>
+</body>
+</html>
