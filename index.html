@@ -352,8 +352,8 @@ function calcFixos(p,a,m){const fx=p&&p.fixo;if(!fx||!fx.on||!p.itens||!p.itens.
   return out}
 function gerarFixos(c,a,m){if(!planoAtivo(c)||!c.plano.fixo||!c.plano.fixo.on)return 0;
   const pre=ym(a,m),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
-  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7))return 0;S.ger[c.id+"|"+pre]=1;let n=0;
-  calcFixos(c.plano,a,m).forEach(o=>{if(o.key<hk||(S.ag[o.key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
+  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7)||(c.plano.inicio&&pre<c.plano.inicio.slice(0,7)))return 0;S.ger[c.id+"|"+pre]=1;let n=0;
+  calcFixos(c.plano,a,m).forEach(o=>{if(o.key<hk||(c.plano.inicio&&o.key<c.plano.inicio)||(S.ag[o.key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
     (S.ag[o.key]=S.ag[o.key]||[]).push({id:uid(),h:o.h,cli:c.nome,tel:"",sv:o.sv,val:0,st:"a",obs:"",pl:o.pl,fx:1});n++});
   return n}
 // apaga os horários fixos ainda não feitos (de hoje em diante) para recriar com o novo dia/horário
@@ -518,6 +518,9 @@ function desenharForm(){
       +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões do plano deste mês já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
   else $("fPlano").innerHTML="";
   const verSv=!pc||!F.pl.length;$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;
+  if(pc&&F.pl.length&&!F.id&&!(pc.fixo&&pc.fixo.on)){const dw=new Date(F._d+"T12:00").getDay();
+    $("fPlano").insertAdjacentHTML("beforeend",`<label class="chk"><input type="checkbox" id="fRep"${F._rep===false?"":" checked"}> Marcar o mês todo: ${dw%6?"toda "+SEMC[dw].toLowerCase()+"-feira":"todo "+SEMC[dw].toLowerCase()} às <span id="fRepH">${F.h||"(escolha o horário)"}</span></label>
+      <p class="vazio" style="margin-top:4px">O app marca as 4 semanas do plano (${esc(pc.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}): ${pc.itens.length>1?"o "+esc(sv(pc.itens[pc.itens.length-1].sv).nome.toLowerCase())+" a cada 15 dias, começando ":"começando "}por este dia.</p>`)}
   $("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
 }
 const nomeOp=ids=>ids.length>1?(servJunto(ids)?.nome||ids.map(i=>sv(i).nome).join(" + ")):sv(ids[0]).nome;
@@ -795,12 +798,17 @@ document.addEventListener("click",e=>{
     if(!F.h){$("fAviso").textContent="Escolha um horário.";return}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(F._d)){$("fAviso").textContent="Escolha a data.";return}
     const velho=k(ano,mes,dSel),novo=F._d;
+    const pcS=planoDoForm(),rep=!!(pcS&&F.pl.length&&!F.id&&!(pcS.fixo&&pcS.fixo.on)&&F._rep!==false),plS=[...F.pl];delete F._rep;
     delete F.ex;delete F._cid;delete F._d;delete F._fora;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
     if(F.id){delete F.fx;S.ag[velho]=(S.ag[velho]||[]).filter(z=>z.id!==F.id);if(!S.ag[velho].length)delete S.ag[velho]}else F.id=uid();
     (S.ag[novo]=S.ag[novo]||[]).push(F);
     ano=+novo.slice(0,4);mes=+novo.slice(5,7)-1;dv=new Date(ano,mes,+novo.slice(8,10));
     const np=F._np&&F._plano;delete F._np;delete F._plano;
     guardaCli(F.cli,F.tel);if(np){const c=achaCli(F.cli);if(c&&!planoAtivo(c))c.plano=np}
+    if(rep){const c=achaCli(F.cli);if(planoAtivo(c)){const dia=+novo.slice(8,10),i=Math.floor((dia-1)/7);
+      const comPe=c.plano.itens.some(it=>(+it.q||0)<4&&plS.includes(it.sv));
+      c.plano.fixo={on:true,dia:new Date(novo+"T12:00").getDay(),h:F.h,hp:F.h,of:comPe?i%2:(i+1)%2};c.plano.inicio=novo;
+      refazerFixos(c,c.nome)}}
     salvar();desenhar();folhaDia(+novo.slice(8,10))}
   else if(a==="excluir"){const key=k(ano,mes,dSel);S.ag[key]=S.ag[key].filter(z=>z.id!==F.id);if(!S.ag[key].length)delete S.ag[key];salvar();desenhar();folhaDia(dSel)}
   else if(a==="serv")folhaServ(id);
@@ -838,7 +846,7 @@ document.addEventListener("click",e=>{
     S.cli=S.cli.filter(c=>c.id!==F.id);salvar();desenhar();folhaClientes()}
 });
 document.addEventListener("input",e=>{
-  if(e.target.id==="fH"&&F){F.h=e.target.value;$("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
+  if(e.target.id==="fH"&&F){F.h=e.target.value;if($("fRepH"))$("fRepH").textContent=F.h||"(escolha o horário)";$("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
     document.querySelectorAll(".slot").forEach(s=>s.classList.toggle("sel",s.dataset.h===F.h))}
   if(e.target.id==="fCli"){const c=achaCli(e.target.value);
     $("fCliObs").textContent=c&&c.obs?"Obs. da cliente: "+c.obs:"";if(c&&c.tel&&!$("fTel").value)$("fTel").value=c.tel;
@@ -851,6 +859,7 @@ document.addEventListener("input",e=>{
   if(e.target.id==="fData"&&F&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){lerForm();F._d=e.target.value;desenharForm()}
 });
 document.addEventListener("change",e=>{
+  if(e.target.id==="fRep"&&F)F._rep=e.target.checked;
   if(e.target.closest&&e.target.closest("#ciPlanoBox")&&e.target.id!=="pFixo"&&F&&F.plano){lerPlanoCli();prever()}
   if(e.target.id==="fTemPlano"&&F){lerForm();F._np=e.target.checked;
     if(F._np&&!F._plano){F._plano=planoPadrao();F._plano.ativo=true;F._plano.fixo={on:false,dia:new Date(F._d+"T12:00").getDay(),h:F.h||"09:00",of:0}}
