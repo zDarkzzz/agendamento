@@ -274,7 +274,7 @@ const hoje=new Date();let ano=hoje.getFullYear(),mes=hoje.getMonth();
 const hoje0=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());let dv=new Date(hoje0);
 
 function padrao(){
-  const serv=[["Pé e mão",55,90,0],["Só mão",30,45,2],["Só pé",30,45,3],["Esmaltação em gel",60,60,1],
+  const serv=[["Pé e mão",55,90,0],["Mão",30,45,2],["Pé",30,45,3],["Esmaltação em gel",60,60,1],
     ["Alongamento",130,150,10],["Manutenção",80,90,8],["Blindagem",70,60,4],["Spa dos pés",45,60,5]]
     .map(([nome,preco,dur,cor])=>({id:uid(),nome,preco,dur,cor}));
   const ag={},a=hoje.getFullYear(),m=hoje.getMonth();
@@ -292,6 +292,9 @@ const salvar=()=>{try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch(e){}};
 const mesmo=(p,q)=>String(p||"").trim().toLowerCase()===String(q||"").trim().toLowerCase();
 const achaCli=n=>S.cli.find(c=>mesmo(c.nome,n));
 function prepara(){
+  // nomes novos: "Só mão" vira "Mão" e "Só pé" vira "Pé" (uma vez só)
+  if(!S.cfg.mig1){const n=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+    S.serv.forEach(s=>{if(n(s.nome)==="so mao")s.nome="Mão";else if(n(s.nome)==="so pe")s.nome="Pé"});S.cfg.mig1=1;salvar()}
   S.pp=S.pp||{};S.desp=S.desp||[];S.cfg.nome=S.cfg.nome||"";
   if(S.cli)return;S.cli=[];
   Object.keys(S.ag).sort().forEach(d=>S.ag[d].forEach(x=>{if(!x.cli)return;let c=achaCli(x.cli);
@@ -322,7 +325,7 @@ const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 const palavras=s=>norm(s).split(/[^a-z0-9]+/).filter(w=>w&&w!=="so"&&w!=="e");
 const ym=(a,m)=>`${a}-${pad(m+1)}`;
 const planoAtivo=c=>!!(c&&c.plano&&c.plano.ativo&&c.plano.itens&&c.plano.itens.length);
-// um serviço do plano "combina" com o serviço do horário (ex.: "Só mão" combina com "Pé e mão")
+// um serviço do plano "combina" com o serviço do horário (ex.: "Mão" combina com "Pé e mão")
 function combina(itSv,agSv){if(itSv===agSv)return true;const kw=palavras(sv(itSv).nome),aw=palavras(sv(agSv).nome);return kw.length>0&&kw.every(w=>aw.includes(w))}
 function planoPadrao(){
   const acha=n=>S.serv.find(s=>palavras(s.nome).join(" ")===n)?.id;
@@ -366,7 +369,7 @@ function durTxt(){const p=F.plano,its=p.itens,l=[];its.forEach(it=>l.push(sv(it.
 function servJunto(ids){return S.serv.filter(z=>ids.every(i=>combina(i,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length)[0]}
 // tempo do atendimento: o maior entre o serviço escolhido e a soma dos serviços do plano usados nele
 const durAg=x=>Math.max(+sv(x.sv).dur||30,(x.pl||[]).reduce((s,i)=>s+(+sv(i).dur||0),0));
-// nome do atendimento: se o serviço escolhido não cobre tudo do plano, mostra os itens (ex.: "Só mão + Só pé")
+// nome do atendimento: se o serviço escolhido não cobre tudo do plano, mostra os itens (ex.: "Mão + Pé")
 const nomeAg=x=>(x.pl&&x.pl.length>1&&!x.pl.every(i=>combina(i,x.sv)))?x.pl.map(i=>sv(i).nome).join(" + "):sv(x.sv).nome;
 function planosAbertos(a,m){return S.cli.filter(planoAtivo).filter(c=>!S.pp[c.id+"|"+ym(a,m)]).reduce((s,c)=>s+(+c.plano.valor||0),0)}
 
@@ -657,7 +660,7 @@ function desenharPlanoCli(){const p=F.plano,b=$("ciPlanoBox");b.hidden=!p.ativo;
     <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Vem toda semana no mesmo dia</label>
     ${p.fixo.on?`<div class="linha"><div><label for="pDia">Dia da semana</label><select id="pDia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}"${+p.fixo.dia===d?" selected":""}>${SEMC[d]}</option>`).join("")}</select></div>
       <div></div></div>
-      <div class="linha"><div><label for="pHora">Horário (só mão)</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
+      <div class="linha"><div><label for="pHora">Horário (mão)</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
       <div><label for="pHoraP">Horário (mão e pé)</label><input id="pHoraP" type="time" value="${esc(p.fixo.hp||p.fixo.h)}" data-mexeu="${p.fixo.hp&&p.fixo.hp!==p.fixo.h?1:""}"></div></div>
       <p class="vazio" style="margin-top:6px">${esc(durTxt())}</p>
       <label for="pOf">Semanas com pé</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>1ª e 3ª semana do mês</option><option value="1"${+p.fixo.of?" selected":""}>2ª e 4ª semana do mês</option></select>
