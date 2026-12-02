@@ -329,31 +329,36 @@ const planoAtivo=c=>!!(c&&c.plano&&c.plano.ativo&&c.plano.itens&&c.plano.itens.l
 function combina(itSv,agSv){if(itSv===agSv)return true;const kw=palavras(sv(itSv).nome),aw=palavras(sv(agSv).nome);return kw.length>0&&kw.every(w=>aw.includes(w))}
 function planoPadrao(){
   const acha=n=>S.serv.find(s=>palavras(s.nome).join(" ")===n)?.id;
-  return {ativo:false,valor:0,venc:10,itens:[{sv:acha("mao")||S.serv[0]?.id,q:4},{sv:acha("pe")||S.serv[1]?.id||S.serv[0]?.id,q:2}]}}
-// quanto do plano a cliente já usou no mês: f = feitas (concluídas), m = marcadas
-function usoPlano(nome,a,m,ex){const u={},pre=ym(a,m)+"-";
-  for(const d in S.ag){if(!d.startsWith(pre))continue;
+  return {ativo:false,valor:0,inicio:k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),itens:[{sv:acha("mao")||S.serv[0]?.id,q:4},{sv:acha("pe")||S.serv[1]?.id||S.serv[0]?.id,q:2}]}}
+// datas: somar dias e diferença em dias
+const addD=(key,n)=>{const d=new Date(key+"T12:00");d.setDate(d.getDate()+n);return k(d.getFullYear(),d.getMonth(),d.getDate())};
+const difD=(a,b)=>Math.round((new Date(a+"T12:00")-new Date(b+"T12:00"))/864e5);
+const br5=key=>key.slice(8,10)+"/"+key.slice(5,7);
+// o plano conta em ciclos de 4 semanas (28 dias) a partir do dia em que a cliente começou
+function cicloDe(p,key){const ini=p.inicio||key,dd=difD(key,ini),n=dd<0?0:Math.floor(dd/28),s=addD(ini,n*28);return {n,ini:s,fim:addD(s,27)}}
+// quanto do ciclo a cliente já usou: f = feitas (concluídas), m = marcadas
+function usoPlano(nome,p,key,ex){const u={},c=cicloDe(p,key);
+  for(const d in S.ag){if(d<c.ini||d>c.fim)continue;
     for(const x of S.ag[d]){if(x.id===ex||x.st==="f"||!x.pl||!mesmo(x.cli,nome))continue;
       for(const s of x.pl){const o=u[s]=u[s]||{f:0,m:0};if(x.st==="c")o.f++;else o.m++}}}
   return u}
 const SEMC=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
-// cria os horários fixos do plano no mês (só uma vez por mês; não mexe em meses passados nem em dias que já passaram)
-// as 4 semanas do plano no mês: em cada dia, quais serviços do plano entram e em que horário
-function calcFixos(p,a,m){const fx=p&&p.fixo;if(!fx||!fx.on||!p.itens||!p.itens.length)return [];
-  const datas=[],ult=new Date(a,m+1,0).getDate();for(let d=1;d<=ult;d++)if(new Date(a,m,d).getDay()===+fx.dia)datas.push(d);
-  const usados={},out=[];
-  datas.slice(0,4).forEach((d,i)=>{
-    const its=p.itens.filter(it=>{const q=+it.q||0;if(q<=0||(usados[it.sv]||0)>=q)return false;
-      const passo=Math.max(1,Math.round(4/q));return ((i-(passo>1?(+fx.of||0):0))%passo+passo)%passo===0});
-    its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);if(!its.length)return;
-    const ids=its.map(it=>it.sv);let s=ids[0];if(ids.length>1){const j=servJunto(ids);if(j)s=j.id}
+// horários fixos: toda semana a partir do início; em cada ciclo de 4 semanas a mão vem toda semana e o pé a cada 15 dias
+function calcFixos(p,de,ate){const fx=p&&p.fixo;if(!fx||!fx.on||!p.inicio||!p.itens||!p.itens.length)return [];
+  const out=[];let d=p.inicio;if(de>d)d=addD(d,Math.ceil(difD(de,d)/7)*7);
+  for(;d<=ate;d=addD(d,7)){const j=Math.floor(difD(d,p.inicio)/7)%4;
+    const its=p.itens.filter(it=>{const q=+it.q||0;if(q<=0)return false;if(q>=4)return true;
+      const passo=Math.max(1,Math.round(4/q));return ((j-(+fx.of||0))%passo+passo)%passo===0});
+    if(!its.length)continue;
+    const ids=its.map(it=>it.sv);let s=ids[0];if(ids.length>1){const jt=servJunto(ids);if(jt)s=jt.id}
     const comPe=its.some(it=>(+it.q||0)<4);
-    out.push({key:k(a,m,d),h:(comPe?fx.hp:fx.h)||fx.h||"09:00",sv:s,pl:ids})});
+    out.push({key:d,h:(comPe?fx.hp:fx.h)||fx.h||"09:00",sv:s,pl:ids})}
   return out}
-function gerarFixos(c,a,m){if(!planoAtivo(c)||!c.plano.fixo||!c.plano.fixo.on)return 0;
+// cria os horários fixos de um mês (uma vez por mês; não mexe em dias que já passaram)
+function gerarFixos(c,a,m){if(!planoAtivo(c)||!c.plano.fixo||!c.plano.fixo.on||!c.plano.inicio)return 0;
   const pre=ym(a,m),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
-  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7)||(c.plano.inicio&&pre<c.plano.inicio.slice(0,7)))return 0;S.ger[c.id+"|"+pre]=1;let n=0;
-  calcFixos(c.plano,a,m).forEach(o=>{if(o.key<hk||(c.plano.inicio&&o.key<c.plano.inicio)||(S.ag[o.key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
+  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7)||pre<c.plano.inicio.slice(0,7))return 0;S.ger[c.id+"|"+pre]=1;let n=0;
+  calcFixos(c.plano,k(a,m,1),k(a,m,new Date(a,m+1,0).getDate())).forEach(o=>{if(o.key<hk||(S.ag[o.key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
     (S.ag[o.key]=S.ag[o.key]||[]).push({id:uid(),h:o.h,cli:c.nome,tel:"",sv:o.sv,val:0,st:"a",obs:"",pl:o.pl,fx:1});n++});
   return n}
 // apaga os horários fixos ainda não feitos (de hoje em diante) para recriar com o novo dia/horário
@@ -371,7 +376,11 @@ function servJunto(ids){return S.serv.filter(z=>ids.every(i=>combina(i,z.id))).s
 const durAg=x=>Math.max(+sv(x.sv).dur||30,(x.pl||[]).reduce((s,i)=>s+(+sv(i).dur||0),0));
 // nome do atendimento: se o serviço escolhido não cobre tudo do plano, mostra os itens (ex.: "Mão + Pé")
 const nomeAg=x=>(x.pl&&x.pl.length>1&&!x.pl.every(i=>combina(i,x.sv)))?x.pl.map(i=>sv(i).nome).join(" + "):sv(x.sv).nome;
-function planosAbertos(a,m){return S.cli.filter(planoAtivo).filter(c=>!S.pp[c.id+"|"+ym(a,m)]).reduce((s,c)=>s+(+c.plano.valor||0),0)}
+// ciclos de uma cliente que começam dentro do mês
+function ciclosNoMes(c,a,m){const p=c.plano,ini=k(a,m,1),fim=k(a,m,new Date(a,m+1,0).getDate()),l=[];if(!p.inicio)return l;
+  let s=cicloDe(p,ini>p.inicio?ini:p.inicio).ini;if(s<ini)s=addD(s,28);
+  for(;s<=fim;s=addD(s,28))l.push(s);return l}
+function planosAbertos(a,m){let t=0;S.cli.filter(planoAtivo).forEach(c=>ciclosNoMes(c,a,m).forEach(s=>{if(!S.pp[c.id+"|"+s])t+=+c.plano.valor||0}));return t}
 
 const $=id=>document.getElementById(id);
 const fundo=$("fundo"),folha=$("folha");
@@ -385,7 +394,8 @@ function soma(d0,d1){let q=0,p=0,r=0;const f={d:0,c:0,p:0,n:0};
   for(const key in S.pp){const g=S.pp[key];if(g.d>=k0&&g.d<=k1){p+=+g.val||0;r+=+g.val||0;f[FP[g.pg]?g.pg:"n"]+=+g.val||0}}
   return{q,p,r,f}}
 function desenhar(){
-  if(S.cli.filter(planoAtivo).reduce((n,c)=>n+gerarFixos(c,ano,mes),0))salvar();
+  {const hy=hoje.getFullYear(),hm2=hoje.getMonth(),ms=[[ano,mes],[hy,hm2],[hm2===11?hy+1:hy,(hm2+1)%12]];
+   if(S.cli.filter(planoAtivo).reduce((n,c)=>n+ms.reduce((t,[a,m])=>t+gerarFixos(c,a,m),0),0))salvar()}
   avisoBk();
   $("mes").textContent=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}).replace(" De "," de ");
   $("legenda").innerHTML=S.serv.map(s=>`<button class="leg" data-act="serv" data-id="${s.id}"><i style="background:${hx(s.cor)}"></i>${esc(s.nome)} <small>${brl(s.preco)}</small></button>`).join("")
@@ -419,8 +429,8 @@ function desenhar(){
   $("grade").innerHTML=h;
   document.querySelectorAll(".mesTxt").forEach(e=>e.textContent=$("mes").textContent);
   if(tela==="clientes")listarCli();
-  const pend=S.cli.filter(planoAtivo).filter(c=>{if(S.pp[c.id+"|"+ym(hoje.getFullYear(),hoje.getMonth())])return false;
-    return hoje.getDate()>Math.min(+c.plano.venc||1,new Date(hoje.getFullYear(),hoje.getMonth()+1,0).getDate())}).length;
+  const hkB=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
+  const pend=S.cli.filter(planoAtivo).filter(c=>{if(!c.plano.inicio||c.plano.inicio>hkB)return false;const ci=cicloDe(c.plano,hkB);return !S.pp[c.id+"|"+ci.ini]&&hkB>ci.ini}).length;
   $("plBadge").hidden=!pend;$("plBadge").textContent=pend;
   $("cliInfo").textContent=S.cli.length?`${S.cli.length} ${S.cli.length===1?"cliente salva":"clientes salvas"}. Toque em uma para ver ou editar.`:"Nenhuma cliente salva ainda. Elas são salvas sozinhas quando você marca um horário.";
   const temEx=Object.values(S.ag).some(l=>l.some(x=>x.ex));
@@ -504,9 +514,9 @@ function desenharForm(){
   const c=achaCli(F.cli),pc=planoDoForm();
   $("fNovoPlano").innerHTML=planoAtivo(c)||!F.cli?"":`<label class="chk"><input type="checkbox" id="fTemPlano"${F._np?" checked":""}> Cliente com plano mensal</label>`
     +(F._np?`<div class="linha"><div><label for="fPlVal">Valor do plano (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div>
-      <div><label for="fPlVenc">Vence todo dia</label><input id="fPlVenc" type="number" min="1" max="31" inputmode="numeric" value="${F._plano.venc}"></div></div>
-      <p class="vazio" style="margin-top:6px">O plano começa com ${esc(F._plano.itens.map(it=>(+it.q||0)+" × "+sv(it.sv).nome).join(" e "))} por mês. Dia e horário fixos e outros detalhes você ajusta depois na ficha da cliente, em Clientes.</p>`:"");
-  if(pc){const u=usoPlano(F.cli,fA(),fM(),F.id),mesNome=new Date(fA(),fM(),1).toLocaleDateString("pt-BR",{month:"long"});
+      <div></div></div>
+      <p class="vazio" style="margin-top:6px">O plano começa neste dia e vale 4 semanas: ${esc(F._plano.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}. O pagamento é um a cada 4 semanas. Outros detalhes você ajusta depois na ficha da cliente, em Clientes.</p>`:"");
+  if(pc){const u=usoPlano(F.cli,pc,F._d,F.id),ci=cicloDe(pc,F._d),mesNome="o ciclo de "+br5(ci.ini)+" a "+br5(ci.fim);
     const its=pc.itens.map(it=>it.sv),ops=[[its[0]]];if(its.length>1)ops.push(its.slice());its.slice(1).forEach(i=>ops.push([i]));
     const igual=ids=>ids.length===F.pl.length&&ids.every(i=>F.pl.includes(i));
     const resta=pc.itens.map(it=>{const q=+it.q||0,us=(u[it.sv]?.f||0)+(u[it.sv]?.m||0)+(F.pl.includes(it.sv)?1:0);
@@ -514,25 +524,25 @@ function desenharForm(){
     $("fPlano").innerHTML=`<label>Este horário é do plano de ${esc(F.cli)}?</label><div class="pops">`
       +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>Plano: ${esc(nomeOp(ids))}</b><small>${durAg({sv:ids.length>1?(servJunto(ids)?.id||ids[0]):ids[0],pl:ids})} min</small></button>`).join("")
       +`<button class="pop${F.pl.length?"":" sel"}" data-act="fOpt" data-ids="fora"><b>Fora do plano</b><small>cobrar à parte</small></button></div>`
-      +`<p class="vazio" style="margin-top:6px">${F.pl.length?"Depois deste horário, restam em "+mesNome+": ":"Restam em "+mesNome+": "}${esc(resta)}</p>`
-      +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões do plano deste mês já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
+      +`<p class="vazio" style="margin-top:6px">${F.pl.length?"Depois deste horário, restam n"+mesNome+": ":"Restam n"+mesNome+": "}${esc(resta)}</p>`
+      +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões deste ciclo do plano já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
   else $("fPlano").innerHTML="";
   const verSv=!pc||!F.pl.length;$("lSv").hidden=!verSv;$("fSv").hidden=!verSv;
   if(pc&&F.pl.length&&!F.id&&!(pc.fixo&&pc.fixo.on)){const dw=new Date(F._d+"T12:00").getDay();
-    $("fPlano").insertAdjacentHTML("beforeend",`<label class="chk"><input type="checkbox" id="fRep"${F._rep===false?"":" checked"}> Marcar o mês todo: ${dw%6?"toda "+SEMC[dw].toLowerCase()+"-feira":"todo "+SEMC[dw].toLowerCase()} às <span id="fRepH">${F.h||"(escolha o horário)"}</span></label>
-      <p class="vazio" style="margin-top:4px">O app marca as 4 semanas do plano (${esc(pc.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}): ${pc.itens.length>1?"o "+esc(sv(pc.itens[pc.itens.length-1].sv).nome.toLowerCase())+" a cada 15 dias, começando ":"começando "}por este dia.</p>`)}
+    $("fPlano").insertAdjacentHTML("beforeend",`<label class="chk"><input type="checkbox" id="fRep"${F._rep===false?"":" checked"}> Marcar as próximas semanas: ${dw%6?"toda "+SEMC[dw].toLowerCase()+"-feira":"todo "+SEMC[dw].toLowerCase()} às <span id="fRepH">${F.h||"(escolha o horário)"}</span></label>
+      <p class="vazio" style="margin-top:4px">O plano começa neste dia: o app marca as 4 semanas seguintes (${esc(pc.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}${pc.itens.length>1?", "+esc(sv(pc.itens[pc.itens.length-1].sv).nome.toLowerCase())+" a cada 15 dias":""}) e continua toda semana, de 4 em 4 semanas.</p>`)}
   $("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
 }
 const nomeOp=ids=>ids.length>1?(servJunto(ids)?.nome||ids.map(i=>sv(i).nome).join(" + ")):sv(ids[0]).nome;
 // plano usado no formulário: o da cliente salva, ou o novo plano marcado agora
-function planoDoForm(){const c=achaCli(F.cli);return planoAtivo(c)?c.plano:(F._np&&F.cli?F._plano:null)}
+function planoDoForm(){const c=achaCli(F.cli);if(planoAtivo(c))return c.plano;if(F._np&&F.cli){F._plano.inicio=F._d;return F._plano}return null}
 function autoPl(){const p=planoDoForm();F._fora=false;
   if(!p){if(F.pl.length){F.pl=[];F.val=sv(F.sv).preco}return}
-  const u=usoPlano(F.cli,fA(),fM(),F.id);
+  const u=usoPlano(F.cli,p,F._d,F.id);
   F.pl=p.itens.filter(it=>combina(it.sv,F.sv)&&((u[it.sv]?.f||0)+(u[it.sv]?.m||0))<(+it.q||0)).map(it=>it.sv);
   F.val=F.pl.length?0:sv(F.sv).preco}
 function lerForm(){if($("fPg"))F.pg=$("fPg").value;
-  if(F._np&&$("fPlVal")){F._plano.valor=+$("fPlVal").value||0;F._plano.venc=Math.min(31,Math.max(1,+$("fPlVenc").value||1))}F.cli=$("fCli").value.trim();F.tel=$("fTel").value.trim();F.val=+$("fVal").value||0;F.obs=$("fObs").value.trim();F.h=$("fH").value}
+  if(F._np&&$("fPlVal")){F._plano.valor=+$("fPlVal").value||0}F.cli=$("fCli").value.trim();F.tel=$("fTel").value.trim();F.val=+$("fVal").value||0;F.obs=$("fObs").value.trim();F.h=$("fH").value}
 
 function folhaServ(id){
   const s=id?S.serv.find(x=>x.id===id):{id:null,nome:"",preco:0,dur:60,cor:S.serv.length%PAL.length};
@@ -564,26 +574,27 @@ function folhaPag(tipo,id,key,volta){PG={tipo,id,key,volta};let t="";
    <div class="acoes"><button class="btn" data-act="pagVoltar">Voltar</button></div>`)}
 function desenharPlanos(dd,mn){
   const pl=S.cli.filter(planoAtivo).sort((p,q)=>p.nome.localeCompare(q.nome,"pt-BR"));
-  if(!pl.length){$("planos").innerHTML=`<p class="vazio">Nenhuma cliente com plano. Para criar, abra a cliente em <b>Clientes</b> e marque <b>Tem plano mensal</b>.</p>`;return}
-  const nomeMes=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long"});
-  $("planos").innerHTML=`<p class="vazio" style="margin-bottom:8px">${mn}: ${pl.length} ${pl.length===1?"plano":"planos"}. As bolinhas cheias são as sessões feitas; as tracejadas, as já marcadas.</p>`+pl.map(c=>{
-    const key=c.id+"|"+ym(ano,mes),pg=S.pp[key],u=usoPlano(c.nome,ano,mes);
-    const venc=new Date(ano,mes,Math.min(+c.plano.venc||1,new Date(ano,mes+1,0).getDate())),atr=!pg&&hoje0>venc;
-    const st=pg?`Pago · ${FP[pg.pg]||""} em ${pg.d.slice(8,10)}/${pg.d.slice(5,7)}`:atr?`Atrasado · venceu ${dd(venc)}`:`A pagar · vence ${dd(venc)}`;
-    const itens=c.plano.itens.map(it=>{const f=u[it.sv]?.f||0,m=u[it.sv]?.m||0,q=+it.q||0,n=Math.max(q,f+m);
+  if(!pl.length){$("planos").innerHTML=`<p class="vazio">Nenhuma cliente com plano. Para criar, abra a cliente em <b>Clientes</b> e marque <b>Tem plano mensal</b>, ou marque o primeiro horário dela já com a opção de plano.</p>`;return}
+  const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),ref=ym(ano,mes)===hk.slice(0,7)?hk:k(ano,mes,1);
+  $("planos").innerHTML=`<p class="vazio" style="margin-bottom:8px">Cada plano vale 4 semanas a partir do dia em que a cliente começou. As bolinhas cheias são as sessões feitas; as tracejadas, as já marcadas.</p>`+pl.map(c=>{
+    const p=c.plano,ci=cicloDe(p,ref>p.inicio?ref:p.inicio),pg=S.pp[c.id+"|"+ci.ini],u=usoPlano(c.nome,p,ci.ini);
+    const atr=!pg&&hk>ci.ini,st=pg?`Pago · ${FP[pg.pg]||""} em ${br5(pg.d)}`:atr?`Atrasado · venceu ${br5(ci.ini)}`:`A pagar · vence ${br5(ci.ini)}`;
+    const itens=p.itens.map(it=>{const f=u[it.sv]?.f||0,m=u[it.sv]?.m||0,q=+it.q||0,n=Math.max(q,f+m);
       const bolas=Array.from({length:n},(_,i)=>`<i class="${i<f?(i<q?"on":"over"):i<f+m?(i<q?"mar":"over"):""}"></i>`).join("");
       return `<div class="pl-it"><b>${esc(sv(it.sv).nome)}</b><span class="bolas">${bolas}</span>
         <small>${f} de ${q} ${f===1?"feita":"feitas"}${m?` · ${m} ${m===1?"marcada":"marcadas"}`:""}${f+m>q?" · passou do plano":f+m<q?` · ${q-f-m} para marcar`:""}</small></div>`}).join("");
-    const tel=String(c.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
-    const msg=`Olá, ${c.nome}!${apres()} Passando para lembrar do pagamento do seu plano mensal de ${nomeMes}, no valor de ${brl(c.plano.valor)}. Qualquer dúvida, é só me chamar.`;
+    const tel=String(c.tel||"").replace(/\D/g,"");
+    const msg=`Olá, ${c.nome}!${apres()} Passando para lembrar do pagamento do seu plano (de ${br5(ci.ini)} a ${br5(ci.fim)}), no valor de ${brl(p.valor)}. Qualquer dúvida, é só me chamar.`;
+    const fx=p.fixo&&p.fixo.on?` · ${+p.fixo.dia%6?"toda "+SEMC[+p.fixo.dia].toLowerCase()+"-feira":"todo "+SEMC[+p.fixo.dia].toLowerCase()}`:"";
+    const ses=atendsDe(c.nome).filter(o=>o.d>=ci.ini&&o.d<=ci.fim&&o.x.pl&&o.x.pl.length);
     return `<div class="plano"><div class="pl-top"><b>${esc(c.nome)}</b><span class="pl-st ${pg?"ok":atr?"atr":""}">${st}</span></div>
-      <div class="d" style="font-size:.8rem;color:var(--muted)">Plano de ${brl(c.plano.valor)} por mês${c.plano.fixo&&c.plano.fixo.on?` · ${+c.plano.fixo.dia%6?"toda "+SEMC[+c.plano.fixo.dia].toLowerCase()+"-feira":"todo "+SEMC[+c.plano.fixo.dia].toLowerCase()}`:""}</div>${itens}
-      ${(()=>{const ses=atendsDe(c.nome).filter(o=>o.d.startsWith(ym(ano,mes)+"-")&&o.x.pl&&o.x.pl.length);
-        return ses.length?`<div style="margin-top:10px">`+ses.map(({d,x})=>`<div class="ses"><span>${SEM[new Date(d+"T12:00").getDay()]} ${d.slice(8,10)}/${d.slice(5,7)} ${x.h}</span><span>${esc(nomeOp(x.pl))}</span><span class="st${x.st==="c"?" cf":x.st==="f"?" pend":""}">${x.st==="c"?"Feita":x.st==="f"?"Faltou":x.cf?"Confirmada":"Marcada"}</span></div>`).join("")+`</div>`
-          :`<p class="vazio" style="margin-top:8px">Nenhuma sessão marcada neste mês.</p>`})()}
-      <div class="bt">${pg?`<button class="btn" data-act="plDesf" data-id="${c.id}">Desfazer pagamento</button>`:`<button class="btn pri" data-act="plPagar" data-id="${c.id}">Marcar como pago</button>`}
-      ${!pg&&tel?`<a class="btn" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>`:""}
+      <div class="d" style="font-size:.8rem;color:var(--muted)">Ciclo ${ci.n+1}: de ${br5(ci.ini)} a ${br5(ci.fim)} · ${brl(p.valor)}${fx}</div>${itens}
+      ${ses.length?`<div style="margin-top:10px">`+ses.map(({d,x})=>`<div class="ses"><span>${SEM[new Date(d+"T12:00").getDay()]} ${br5(d)} ${x.h}</span><span>${esc(nomeOp(x.pl))}</span><span class="st${x.st==="c"?" cf":x.st==="f"?" pend":""}">${x.st==="c"?"Feita":x.st==="f"?"Faltou":x.cf?"Confirmada":"Marcada"}</span></div>`).join("")+`</div>`
+        :`<p class="vazio" style="margin-top:8px">Nenhuma sessão marcada neste ciclo.</p>`}
+      <div class="bt">${pg?`<button class="btn" data-act="plDesf" data-id="${c.id}" data-ci="${ci.ini}">Desfazer pagamento</button>`:`<button class="btn pri" data-act="plPagar" data-id="${c.id}" data-ci="${ci.ini}">Marcar como pago</button>`}
+      ${!pg&&tel?`<a class="btn" href="${wa(tel,msg)}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>`:""}
       <button class="btn" data-act="cliEd" data-id="${c.id}">Ver cliente</button></div></div>`}).join("")}
+
 
 let folhaAt="";
 function folhaConf(){folhaAt="conf";
@@ -639,7 +650,7 @@ function listarCli(){
 function folhaCli(id){
   const c=id?S.cli.find(x=>x.id===id):{id:null,nome:"",tel:"",obs:""};
   F={...c,plano:c.plano?JSON.parse(JSON.stringify(c.plano)):planoPadrao()};
-  F.plano.fixo=F.plano.fixo||{on:false,dia:2,h:"09:00",of:0};
+  F.plano.fixo=F.plano.fixo||{on:false,dia:2,h:"09:00",of:0};if(!F.plano.inicio)F.plano.inicio=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
   const STN2={a:"Agendado",c:"Concluído",f:"Faltou"};
   const hist=id?atendsDe(c.nome).slice(-8).reverse():[];
   abrirFolha(`<h2>${id?"Editar cliente":"Nova cliente"}</h2>
@@ -654,29 +665,34 @@ function folhaCli(id){
     <button class="btn" data-act="clientes">Voltar</button><button class="btn pri" data-act="cliSalvar">Salvar</button></div>`);
   desenharPlanoCli()}
 function desenharPlanoCli(){const p=F.plano,b=$("ciPlanoBox");b.hidden=!p.ativo;if(!p.ativo){b.innerHTML="";return}
+  const dw=new Date((p.inicio||k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()))+"T12:00").getDay();
   b.innerHTML=`<div class="linha"><div><label for="pVal">Valor do plano (R$)</label><input id="pVal" type="number" step="0.01" min="0" inputmode="decimal" value="${p.valor}"></div>
-    <div><label for="pVenc">Vence todo dia</label><input id="pVenc" type="number" min="1" max="31" inputmode="numeric" value="${p.venc}"></div></div>
-    <label>O plano inclui por mês</label>`
+    <div><label for="pIni">Começa em</label><input id="pIni" type="date" value="${esc(p.inicio||"")}"></div></div>
+    <p class="vazio" style="margin-top:6px">O plano vale 4 semanas a partir deste dia e se renova a cada 4 semanas. O pagamento vence no primeiro dia de cada ciclo.</p>
+    <label>O plano inclui a cada 4 semanas</label>`
     +p.itens.map((it,i)=>`<div class="pitem"><select class="piSv" data-i="${i}" aria-label="Serviço">${S.serv.map(s=>`<option value="${s.id}"${s.id===it.sv?" selected":""}>${esc(s.nome)}</option>`).join("")}</select>
       <input class="piQ" data-i="${i}" type="number" min="1" inputmode="numeric" value="${it.q}" aria-label="Quantidade"><button class="btn" data-act="piDel" data-i="${i}" aria-label="Tirar do plano">×</button></div>`).join("")
     +`<button class="btn" data-act="piAdd" style="margin-top:4px">+ Serviço no plano</button>
-    <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Vem toda semana no mesmo dia</label>
-    ${p.fixo.on?`<div class="linha"><div><label for="pDia">Dia da semana</label><select id="pDia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}"${+p.fixo.dia===d?" selected":""}>${SEMC[d]}</option>`).join("")}</select></div>
-      <div></div></div>
+    <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Vem toda semana no mesmo dia e horário</label>
+    ${p.fixo.on?`<p class="vazio" id="pDiaTxt">${dw%6?"Toda "+SEMC[dw].toLowerCase()+"-feira":"Todo "+SEMC[dw].toLowerCase()} (o mesmo dia da semana em que o plano começa).</p>
       <div class="linha"><div><label for="pHora">Horário (mão)</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div>
       <div><label for="pHoraP">Horário (mão e pé)</label><input id="pHoraP" type="time" value="${esc(p.fixo.hp||p.fixo.h)}" data-mexeu="${p.fixo.hp&&p.fixo.hp!==p.fixo.h?1:""}"></div></div>
       <p class="vazio" style="margin-top:6px">${esc(durTxt())}</p>
-      <label for="pOf">Semanas com pé</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>1ª e 3ª semana do mês</option><option value="1"${+p.fixo.of?" selected":""}>2ª e 4ª semana do mês</option></select>
+      <label for="pOf">Semanas com pé</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>Começa com pé (1ª e 3ª semana)</option><option value="1"${+p.fixo.of?" selected":""}>Começa só com mão (2ª e 4ª semana)</option></select>
       <div class="prev" id="pPrev"></div>
-      <p class="vazio" style="margin-top:6px">O app marca esses horários sozinho, todo mês. Para mudar só um dia, abra o horário na agenda e toque em Editar.</p>`:""}`;
+      <p class="vazio" style="margin-top:6px">O app marca esses horários sozinho, toda semana. Para mudar só um dia, abra o horário na agenda e toque em Editar.</p>`:""}`;
   prever()}
-function prever(){const el=$("pPrev");if(!el)return;const a=hoje.getFullYear(),m=hoje.getMonth(),hk=k(a,m,hoje.getDate());
-  const l=calcFixos(F.plano,a,m);
-  el.innerHTML=`<b>Como fica em ${new Date(a,m,1).toLocaleDateString("pt-BR",{month:"long"})}:</b>`+(l.length?l.map(o=>{const dt=new Date(o.key+"T12:00"),pa=o.key<hk;
-    return `<div class="${pa?"pa":""}"><span>${SEM[dt.getDay()]} ${o.key.slice(8,10)}/${o.key.slice(5,7)}</span><span>${o.h} às ${hm(min(o.h)+durAg(o))}</span><span>${esc(nomeOp(o.pl))}${pa?" (já passou)":""}</span></div>`}).join(""):`<p class="vazio">Escolha os serviços do plano.</p>`)}
+function prever(){const el=$("pPrev");if(!el)return;const p=F.plano,hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
+  if(!p.inicio){el.innerHTML=`<p class="vazio">Escolha o dia em que o plano começa.</p>`;return}
+  const ci=cicloDe(p,hk>p.inicio?hk:p.inicio),l=calcFixos(p,ci.ini,ci.fim);
+  el.innerHTML=`<b>Ciclo de ${br5(ci.ini)} a ${br5(ci.fim)}:</b>`+(l.length?l.map(o=>{const dt=new Date(o.key+"T12:00"),pa=o.key<hk;
+    return `<div class="${pa?"pa":""}"><span>${SEM[dt.getDay()]} ${br5(o.key)}</span><span>${o.h} às ${hm(min(o.h)+durAg(o))}</span><span>${esc(nomeOp(o.pl))}${pa?" (já passou)":""}</span></div>`}).join(""):`<p class="vazio">Escolha os serviços do plano.</p>`)}
 function lerPlanoCli(){const p=F.plano;p.ativo=$("ciPlano").checked;if(!$("pVal"))return;
-  p.fixo.on=$("pFixo").checked;if($("pDia")){p.fixo.dia=+$("pDia").value;p.fixo.h=$("pHora").value||"09:00";p.fixo.hp=$("pHoraP").value||p.fixo.h;p.fixo.of=+$("pOf").value}
-  p.valor=+$("pVal").value||0;p.venc=Math.min(31,Math.max(1,+$("pVenc").value||1));
+  if($("pIni").value)p.inicio=$("pIni").value;
+  p.fixo.on=$("pFixo").checked;p.fixo.dia=new Date((p.inicio||k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()))+"T12:00").getDay();
+  if($("pHora")){p.fixo.h=$("pHora").value||"09:00";p.fixo.hp=$("pHoraP").value||p.fixo.h;p.fixo.of=+$("pOf").value}
+  if($("pDiaTxt")){const dw=p.fixo.dia;$("pDiaTxt").textContent=(dw%6?"Toda "+SEMC[dw].toLowerCase()+"-feira":"Todo "+SEMC[dw].toLowerCase())+" (o mesmo dia da semana em que o plano começa)."}
+  p.valor=+$("pVal").value||0;
   document.querySelectorAll(".piSv").forEach(s=>p.itens[+s.dataset.i].sv=s.value);
   document.querySelectorAll(".piQ").forEach(s=>p.itens[+s.dataset.i].q=Math.max(1,+s.value||1))}
 
@@ -691,7 +707,7 @@ function copiaAuto(motivo){const l=LS.get(COP,[]),hk=hojeK();
   const lim=new Date(hoje0);lim.setDate(lim.getDate()-7);const lk=k(lim.getFullYear(),lim.getMonth(),lim.getDate());
   let ok=l.filter(c=>c.d>=lk).slice(0,10);while(ok.length&&!LS.set(COP,ok))ok=ok.slice(0,-1)}
 function restaurarDe(txt,aviso){try{const n=JSON.parse(txt);if(!n.serv||!n.ag)throw 0;
-    copiaAuto("antes de restaurar");S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};prepara();salvar();desenhar();fechar();if(tela==="ajustes")folhaAjustes();return true}
+    copiaAuto("antes de restaurar");S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};prepara();migra2();salvar();desenhar();fechar();if(tela==="ajustes")folhaAjustes();return true}
   catch(err){if($(aviso))$(aviso).textContent="Esse arquivo ou texto não é uma cópia válida da agenda.";return false}}
 async function salvarArquivo(data,nome,tipo){
   if(DL){try{await DL.save({filename:nome,data});return "ok"}catch(e){return e&&e.code==="declined"?"cancelado":"erro"}}
@@ -768,9 +784,8 @@ document.addEventListener("click",e=>{
     if(PG.tipo==="ag"){const x=S.ag[PG.key].find(z=>z.id===PG.id);x.st="c";delete x.ex;delete x.cf;
       if(pg==="pend"){x.pend=1;delete x.pg}else{x.pg=pg;delete x.pend}
       salvar();desenhar();if(PG.volta==="dia")folhaDia(dSel);else fechar()}
-    else{const c=S.cli.find(z=>z.id===PG.id),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),pre=ym(ano,mes);
-      const d=hk.startsWith(pre)?hk:hk<pre?pre+"-01":k(ano,mes,new Date(ano,mes+1,0).getDate());
-      S.pp[c.id+"|"+pre]={val:+c.plano.valor||0,pg,d};salvar();desenhar();fechar()}}
+    else{const c=S.cli.find(z=>z.id===PG.id);
+      S.pp[c.id+"|"+PG.ci]={val:+c.plano.valor||0,pg,d:k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate())};salvar();desenhar();fechar()}}
   else if(a==="pagVoltar"){if(PG&&PG.volta==="dia")folhaDia(dSel);else fechar()}
   else if(a==="receber")folhaPag("ag",id,b.dataset.k,b.dataset.volta);
   else if(a==="conf")folhaConf();
@@ -787,9 +802,9 @@ document.addEventListener("click",e=>{
   else if(a==="despDel"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para excluir";return}
     S.desp=S.desp.filter(z=>z.id!==F.id);salvar();desenhar();fechar()}
   else if(a==="salvarNome"){S.cfg.nome=$("cNome").value.trim();salvar();desenhar();b.textContent="Salvo ✓"}
-  else if(a==="plPagar")folhaPag("pl",id);
+  else if(a==="plPagar"){folhaPag("pl",id);PG.ci=b.dataset.ci}
   else if(a==="plDesf"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para desfazer";return}
-    delete S.pp[id+"|"+ym(ano,mes)];salvar();desenhar()}
+    delete S.pp[id+"|"+b.dataset.ci];salvar();desenhar()}
   else if(a==="piAdd"){lerPlanoCli();F.plano.itens.push({sv:S.serv[0]?.id,q:1});desenharPlanoCli()}
   else if(a==="piDel"){lerPlanoCli();F.plano.itens.splice(+b.dataset.i,1);desenharPlanoCli()}
   else if(a==="slot"){lerForm();F.h=b.dataset.h;desenharForm()}
@@ -805,9 +820,9 @@ document.addEventListener("click",e=>{
     ano=+novo.slice(0,4);mes=+novo.slice(5,7)-1;dv=new Date(ano,mes,+novo.slice(8,10));
     const np=F._np&&F._plano;delete F._np;delete F._plano;
     guardaCli(F.cli,F.tel);if(np){const c=achaCli(F.cli);if(c&&!planoAtivo(c))c.plano=np}
-    if(rep){const c=achaCli(F.cli);if(planoAtivo(c)){const dia=+novo.slice(8,10),i=Math.floor((dia-1)/7);
+    if(rep){const c=achaCli(F.cli);if(planoAtivo(c)){
       const comPe=c.plano.itens.some(it=>(+it.q||0)<4&&plS.includes(it.sv));
-      c.plano.fixo={on:true,dia:new Date(novo+"T12:00").getDay(),h:F.h,hp:F.h,of:comPe?i%2:(i+1)%2};c.plano.inicio=novo;
+      c.plano.fixo={on:true,dia:new Date(novo+"T12:00").getDay(),h:F.h,hp:F.h,of:comPe?0:1};c.plano.inicio=novo;
       refazerFixos(c,c.nome)}}
     salvar();desenhar();folhaDia(+novo.slice(8,10))}
   else if(a==="excluir"){const key=k(ano,mes,dSel);S.ag[key]=S.ag[key].filter(z=>z.id!==F.id);if(!S.ag[key].length)delete S.ag[key];salvar();desenhar();folhaDia(dSel)}
@@ -838,7 +853,7 @@ document.addEventListener("click",e=>{
     const outra=achaCli(nome);if(outra&&outra.id!==F.id){$("ciAviso").textContent="Já existe uma cliente com esse nome.";return}
     if(F.id){const c=S.cli.find(x=>x.id===F.id);
       if(!mesmo(c.nome,nome))for(const d in S.ag)S.ag[d].forEach(x=>{if(mesmo(x.cli,c.nome))x.cli=nome});
-      lerPlanoCli();const chave=p=>JSON.stringify(p&&p.ativo&&p.fixo&&p.fixo.on?[p.fixo,p.itens]:0),mudou=chave(c.plano)!==chave(F.plano)||!mesmo(c.nome,nome);
+      lerPlanoCli();const chave=p=>JSON.stringify(p&&p.ativo&&p.fixo&&p.fixo.on?[p.fixo,p.itens,p.inicio]:0),mudou=chave(c.plano)!==chave(F.plano)||!mesmo(c.nome,nome);
       const antigo=c.nome;Object.assign(c,{nome,tel,obs,plano:F.plano});delete c.ex;if(mudou)refazerFixos(c,antigo)}
     else{lerPlanoCli();S.cli.push({id:uid(),nome,tel,obs,plano:F.plano})}
     salvar();desenhar();folhaClientes()}
@@ -976,12 +991,12 @@ function gerarPDF(a,m){
   y+=14;
   // planos mensais
   const pls=S.cli.filter(planoAtivo).sort((p,q)=>p.nome.localeCompare(q.nome,"pt-BR"));
-  if(pls.length){cabe(70);P.text("Planos mensais",M,y,12,{bold:1});y+=22;
-    pls.forEach(c=>{const pg=S.pp[c.id+"|"+ym(a,m)],u=usoPlano(c.nome,a,m);cabe(34);
-      P.text(c.nome,M,y,10,{bold:1,max:200});P.text(brl(c.plano.valor),R-150,y,10,{align:"r"});
+  if(pls.length){cabe(70);P.text("Planos (ciclos de 4 semanas que começam no mês)",M,y,12,{bold:1});y+=22;
+    pls.forEach(c=>ciclosNoMes(c,a,m).forEach(cis=>{const pg=S.pp[c.id+"|"+cis],u=usoPlano(c.nome,c.plano,cis);cabe(34);
+      P.text(`${c.nome} · ${br5(cis)} a ${br5(addD(cis,27))}`,M,y,10,{bold:1,max:260});P.text(brl(c.plano.valor),R-150,y,10,{align:"r"});
       P.text(pg?`Pago (${FP[pg.pg]||"-"}) em ${pg.d.slice(8,10)}/${pg.d.slice(5,7)}`:"A pagar",R,y,9.5,{align:"r",bold:1,cor:pg?"#1f6b3a":"#b3261e"});
       P.text(c.plano.itens.map(it=>{const o=u[it.sv]||{f:0,m:0};return `${sv(it.sv).nome}: ${o.f} de ${+it.q||0} feitas${o.m?` (${o.m} marcada${o.m>1?"s":""})`:""}`}).join("   ·   "),M,y+13,8.5,{cor:MU,max:R-M});
-      P.linha(M,y+19,R,LN);y+=30});
+      P.linha(M,y+19,R,LN);y+=30}));
     y+=10}
   // atendimentos dia a dia
   cabe(80);P.text("Atendimentos do mês",M,y,12,{bold:1});y+=10;naTabela=true;cab();
@@ -1018,6 +1033,15 @@ async function salvarPDF(){
 }
 $("pdf").onclick=salvarPDF;
 
+function migra2(){if(S.cfg.mig2)return;const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
+  S.cli.forEach(c=>{const p=c.plano;if(!p)return;
+    if(!p.inicio){const pri=atendsDe(c.nome).find(o=>o.x.pl&&o.x.pl.length);
+      if(pri)p.inicio=pri.d;else if(p.fixo&&p.fixo.on){let d=hk;while(new Date(d+"T12:00").getDay()!==+p.fixo.dia)d=addD(d,1);p.inicio=d}else p.inicio=hk}
+    if(p.fixo&&p.fixo.on)p.fixo.dia=new Date(p.inicio+"T12:00").getDay()});
+  for(const key in S.pp){if(!/\|\d{4}-\d{2}$/.test(key))continue;const id=key.split("|")[0],c=S.cli.find(z=>z.id===id),g=S.pp[key];delete S.pp[key];
+    if(c&&c.plano&&c.plano.inicio)S.pp[id+"|"+cicloDe(c.plano,g.d>c.plano.inicio?g.d:c.plano.inicio).ini]=g}
+  S.cfg.mig2=1;salvar()}
+migra2();
 let tela="agenda";
 const SUBS={agenda:"Toque em um dia para ver e marcar horários.",ganhos:"Quanto entrou no dia, na semana e no mês.",planos:"Clientes com plano mensal: sessões feitas e pagamento.",clientes:"Busque, cadastre e edite suas clientes.",ajustes:"Serviços, horário de atendimento e cópia de segurança."};
 function irPara(t){tela=t;document.querySelectorAll(".tela").forEach(s=>s.classList.toggle("on",s.dataset.tela===t));
