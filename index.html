@@ -118,6 +118,21 @@ details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;
 .abas button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .abas svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .abas em{position:absolute;top:3px;left:calc(50% + 6px);background:#b3261e;color:#fff;font-style:normal;font-size:.62rem;font-weight:700;border-radius:9px;padding:0 5px;min-width:16px;line-height:16px;text-align:center}
+.lucro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.lucro div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.lucro small{display:block;color:var(--muted);font-size:.75rem}.lucro b{font-size:clamp(.95rem,3.6vw,1.25rem);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lucro .pos b{color:light-dark(#1f6b3a,#8fd19e)}.lucro .neg b{color:#b3261e}
+.lucro p{grid-column:1/-1;font-size:.8rem;color:var(--muted)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.item>div{min-width:0}.item b{display:block}.item span{font-size:.8rem;color:var(--muted)}
+.item .v{font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.95rem;color:var(--ink)}
+.item .bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.item .bt .btn{min-height:36px;font-size:.78rem}
+.item .bt a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.tot{font-size:.85rem;color:var(--muted);margin:2px 0 8px}.tot b{color:var(--ink)}
+.st.cf{background:light-dark(#e3f4e8,#1f3a2a);color:light-dark(#1f6b3a,#8fd19e)}
+.st.pend{background:light-dark(#fde4e4,#3d1f22);color:light-dark(#b3261e,#ff9a9a)}
+.pag.pend{border-style:dashed;color:#b3261e}
+#confBar .btn{margin-top:10px;width:100%}
 .nota{font-size:.75rem;color:var(--muted);margin-top:10px}
 /* Folha */
 .fundo{position:fixed;inset:0;background:rgba(20,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
@@ -167,14 +182,14 @@ details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;
 
 <div class="topo">
   <div>
-    <h1>Agendamento de Clientes</h1>
+    <h1 id="titulo">Agendamento de Clientes</h1>
     <p class="sub" id="sub">Toque em um dia para ver e marcar horários.</p>
   </div>
 </div>
 
 <section class="tela on" data-tela="agenda">
 <div id="bkAvisoTopo"></div>
-<section class="hoje"><div class="hcab"><button class="btn sq" id="dAnt" aria-label="Dia anterior">‹</button><h2 id="hojeTit">Hoje</h2><button class="btn sq" id="dProx" aria-label="Próximo dia">›</button></div><div class="hlist" id="hojeLista"></div></section>
+<section class="hoje"><div class="hcab"><button class="btn sq" id="dAnt" aria-label="Dia anterior">‹</button><h2 id="hojeTit">Hoje</h2><button class="btn sq" id="dProx" aria-label="Próximo dia">›</button></div><div class="hlist" id="hojeLista"></div><div id="confBar"></div></section>
 <div class="nav">
   <button class="btn sq" id="ant" aria-label="Mês anterior">‹</button>
   <div class="mes" id="mes"></div>
@@ -189,8 +204,13 @@ details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;
 
 <section class="tela" data-tela="ganhos">
 <div class="nav"><button class="btn sq" data-act="mAnt" aria-label="Mês anterior">‹</button><div class="mes mesTxt"></div><button class="btn sq" data-act="mProx" aria-label="Próximo mês">›</button></div>
+<div class="lucro" id="lucro"></div>
 <div class="resumo" id="resumo"></div>
 <div class="pdfbar"><button class="btn pri" id="pdf">Salvar mês em PDF</button><span class="vazio" id="pdfMsg" aria-live="polite"></span></div>
+<h3 class="sec">A receber</h3>
+<div id="receber"></div>
+<h3 class="sec">Despesas do mês</h3>
+<div id="despesas"></div>
 </section>
 
 <section class="tela" data-tela="planos">
@@ -263,7 +283,7 @@ const salvar=()=>{try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch(e){}};
 const mesmo=(p,q)=>String(p||"").trim().toLowerCase()===String(q||"").trim().toLowerCase();
 const achaCli=n=>S.cli.find(c=>mesmo(c.nome,n));
 function prepara(){
-  S.pp=S.pp||{};
+  S.pp=S.pp||{};S.desp=S.desp||[];S.cfg.nome=S.cfg.nome||"";
   if(S.cli)return;S.cli=[];
   Object.keys(S.ag).sort().forEach(d=>S.ag[d].forEach(x=>{if(!x.cli)return;let c=achaCli(x.cli);
     if(!c){c={id:uid(),nome:x.cli.trim(),tel:"",obs:"",ex:1};S.cli.push(c)}
@@ -278,6 +298,16 @@ const cor=id=>hx(sv(id).cor);
 const tc=id=>`background:${cor(id)};color:${tinta(cor(id))}`;
 const doDia=key=>(S.ag[key]||[]).slice().sort((x,y)=>min(x.h)-min(y.h));
 const STN={a:"Agendado",c:"Concluído",f:"Faltou"};
+const nomeSalao=()=>String(S.cfg.nome||"").trim();
+const apres=()=>nomeSalao()?` Aqui é do ${nomeSalao()}.`:"";
+const CATS=["Material","Aluguel","Contas","Transporte","Outros"];
+// situação do atendimento em texto
+const stTxt=x=>x.st==="c"?(x.pend?"Concluído · não pagou":FP[x.pg]?"Concluído · "+FP[x.pg]:"Concluído"):x.st==="a"&&x.cf?"Confirmado":STN[x.st];
+const telDe=x=>String(x.tel||achaCli(x.cli)?.tel||"").replace(/\D/g,"");
+const wa=(tel,msg)=>`https://wa.me/${tel.length>=12?tel:"55"+tel}?text=${encodeURIComponent(msg)}`;
+function msgConf(x,key){const dt=new Date(key+"T12:00"),s=nomeAg(x);
+  return `Olá, ${x.cli}!${apres()} Passando para confirmar seu horário de ${s} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${key.slice(8,10)}/${key.slice(5,7)}, às ${x.h}. Posso confirmar?`}
+const despMes=(a,m)=>S.desp.filter(d=>d.d.startsWith(ym(a,m)+"-"));
 const FP={d:"Dinheiro",c:"Cartão",p:"Pix"};
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const palavras=s=>norm(s).split(/[^a-z0-9]+/).filter(w=>w&&w!=="so"&&w!=="e");
@@ -334,7 +364,7 @@ function fechar(){fundo.classList.remove("on")}
 
 function soma(d0,d1){let q=0,p=0,r=0;const f={d:0,c:0,p:0,n:0};
   for(let d=new Date(d0);d<=d1;d.setDate(d.getDate()+1))for(const x of S.ag[k(d.getFullYear(),d.getMonth(),d.getDate())]||[]){
-    if(x.st==="f")continue;q++;p+=+x.val||0;if(x.st==="c"){r+=+x.val||0;f[FP[x.pg]?x.pg:"n"]+=+x.val||0}}
+    if(x.st==="f")continue;q++;p+=+x.val||0;if(x.st==="c"&&!x.pend){r+=+x.val||0;f[FP[x.pg]?x.pg:"n"]+=+x.val||0}}
   const k0=k(d0.getFullYear(),d0.getMonth(),d0.getDate()),k1=k(d1.getFullYear(),d1.getMonth(),d1.getDate());
   for(const key in S.pp){const g=S.pp[key];if(g.d>=k0&&g.d<=k1){p+=+g.val||0;r+=+g.val||0;f[FP[g.pg]?g.pg:"n"]+=+g.val||0}}
   return{q,p,r,f}}
@@ -385,26 +415,33 @@ function desenhar(){
   const dtxt=dv.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
   $("hojeTit").textContent=rot?rot+", "+dtxt:dtxt;
   const volta=dif?`<button class="btn" data-act="voltaHoje">Voltar para hoje</button>`:"";
-  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(nomeAg(x))}${x.st!=="a"?" · "+STN[x.st]:""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
+  $("titulo").textContent=nomeSalao()||"Agendamento de Clientes";document.title=nomeSalao()?nomeSalao()+" – Agendamento":"Agendamento de Clientes";
+  // confirmação de amanhã
+  const am=new Date(hoje0);am.setDate(am.getDate()+1);const amK=k(am.getFullYear(),am.getMonth(),am.getDate());
+  const la=(S.ag[amK]||[]).filter(x=>x.st==="a"),nc=la.filter(x=>x.cf).length;
+  $("confBar").innerHTML=la.length?`<button class="btn${nc<la.length?" pri":""}" data-act="conf">${nc<la.length?`Confirmar horários de amanhã (${nc} de ${la.length} confirmados)`:(la.length===1?"Amanhã: o horário está confirmado":`Amanhã: todos os ${la.length} horários confirmados`)}</button>`:"";
+  desenharGanhosExtra(mn);
+  $("hojeLista").innerHTML=lh.length?lh.map(x=>`<button class="hit" data-act="hojeDia" style="${tc(x.sv)}"><b>${x.h}</b><span>${esc(x.cli)}<br>${esc(nomeAg(x))}${x.st!=="a"||x.cf?" · "+stTxt(x):""}</span></button>`).join("")+volta:`<div class="hvz"><span class="vazio">Nenhum horário marcado neste dia.</span><button class="btn" data-act="hojeNovo">+ Marcar</button>${volta}</div>`;
 }
 
 let dSel=null;
 function folhaDia(d){
-  dSel=d;const key=k(ano,mes,d),l=doDia(key),dt=new Date(ano,mes,d);
+  dSel=d;folhaAt="dia";const key=k(ano,mes,d),l=doDia(key),dt=new Date(ano,mes,d);
   const tot=l.filter(x=>x.st!=="f").reduce((a,x)=>a+(+x.val||0),0);
   abrirFolha(`<h2>${SEML[dt.getDay()]}, ${d} de ${dt.toLocaleDateString("pt-BR",{month:"long"})}</h2>
    ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+durAg(x));
-     const tel=(x.tel||achaCli(x.cli)?.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
-     const msg=`Olá, ${x.cli}! Passando para confirmar seu horário de ${s.nome} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${pad(d)}/${pad(mes+1)}, às ${x.h}. Posso confirmar?`;
+     const tel=telDe(x),msg=msgConf(x,key);
      return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
-      <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}${x.st==="c"&&FP[x.pg]?" · "+FP[x.pg]:""}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
+      <div><div class="q">${esc(x.cli)}<span class="st${x.pend?" pend":x.st==="a"&&x.cf?" cf":""}">${stTxt(x)}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
       <div class="d">${esc(nomeAg(x))} · ${x.pl&&x.pl.length&&!+x.val?"pelo plano":brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
       <div class="bt">
         ${x.st!=="c"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="c">Concluído</button>`:`<button class="btn" data-act="st" data-id="${x.id}" data-st="a">Desfazer</button>`}
         ${x.st==="a"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="f">Faltou</button>`:""}
+        ${x.st==="a"?`<button class="btn" data-act="cf" data-k="${key}" data-id="${x.id}">${x.cf?"Desfazer confirmação":"Cliente confirmou"}</button>`:""}
+        ${x.pend?`<button class="btn pri" data-act="receber" data-k="${key}" data-id="${x.id}" data-volta="dia">Recebi o pagamento</button>`:""}
         <button class="btn" data-act="editar" data-id="${x.id}">Editar</button>
-        ${tel?`<a class="btn" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>`:""}
+        ${tel?`<a class="btn" href="${wa(tel,msg)}" target="_blank" rel="noopener">WhatsApp</a>`:""}
       </div></div></div>`}).join("")
      :`<p class="vazio">Nenhum horário neste dia.</p>`}
    ${l.length?`<p class="d" style="color:var(--muted);font-size:.85rem">Total do dia: <b>${brl(tot)}</b></p>`:""}
@@ -491,11 +528,12 @@ function pintarCores(){
 }
 
 let PG=null;
-function folhaPag(tipo,id){PG={tipo,id};let t="";
-  if(tipo==="ag"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===id);t=`${esc(x.cli)} · ${esc(sv(x.sv).nome)} · ${brl(x.val)}`}
+function folhaPag(tipo,id,key,volta){PG={tipo,id,key,volta};let t="";
+  if(tipo==="ag"){const x=S.ag[key].find(z=>z.id===id);t=`${esc(x.cli)} · ${esc(nomeAg(x))} · ${brl(x.val)}`}
   else{const c=S.cli.find(z=>z.id===id);t=`Plano de ${esc(c.nome)} · ${brl(c.plano.valor)}`}
   abrirFolha(`<h2>Como foi pago?</h2><p class="vazio">${t}</p>
-   <div class="pags">${["p","d","c"].map(z=>`<button class="btn pag" data-act="pagar" data-pg="${z}">${FP[z]}</button>`).join("")}</div>
+   <div class="pags">${["p","d","c"].map(z=>`<button class="btn pag" data-act="pagar" data-pg="${z}">${FP[z]}</button>`).join("")}
+   ${tipo==="ag"&&!S.ag[key].find(z=>z.id===id).pend?`<button class="btn pag pend" data-act="pagar" data-pg="pend">Ainda não pagou (fica em A receber)</button>`:""}</div>
    <div class="acoes"><button class="btn" data-act="pagVoltar">Voltar</button></div>`)}
 function desenharPlanos(dd,mn){
   const pl=S.cli.filter(planoAtivo).sort((p,q)=>p.nome.localeCompare(q.nome,"pt-BR"));
@@ -510,12 +548,53 @@ function desenharPlanos(dd,mn){
       return `<div class="pl-it"><b>${esc(sv(it.sv).nome)}</b><span class="bolas">${bolas}</span>
         <small>${f} de ${q} ${f===1?"feita":"feitas"}${m?` · ${m} ${m===1?"marcada":"marcadas"}`:""}${f+m>q?" · passou do plano":f+m<q?` · ${q-f-m} para marcar`:""}</small></div>`}).join("");
     const tel=String(c.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
-    const msg=`Olá, ${c.nome}! Passando para lembrar do pagamento do seu plano mensal de ${nomeMes}, no valor de ${brl(c.plano.valor)}. Qualquer dúvida, é só me chamar.`;
+    const msg=`Olá, ${c.nome}!${apres()} Passando para lembrar do pagamento do seu plano mensal de ${nomeMes}, no valor de ${brl(c.plano.valor)}. Qualquer dúvida, é só me chamar.`;
     return `<div class="plano"><div class="pl-top"><b>${esc(c.nome)}</b><span class="pl-st ${pg?"ok":atr?"atr":""}">${st}</span></div>
       <div class="d" style="font-size:.8rem;color:var(--muted)">Plano de ${brl(c.plano.valor)} por mês</div>${itens}
       <div class="bt">${pg?`<button class="btn" data-act="plDesf" data-id="${c.id}">Desfazer pagamento</button>`:`<button class="btn pri" data-act="plPagar" data-id="${c.id}">Marcar como pago</button>`}
       ${!pg&&tel?`<a class="btn" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>`:""}
       <button class="btn" data-act="cliEd" data-id="${c.id}">Ver cliente</button></div></div>`}).join("")}
+
+let folhaAt="";
+function folhaConf(){folhaAt="conf";
+  const am=new Date(hoje0);am.setDate(am.getDate()+1);const key=k(am.getFullYear(),am.getMonth(),am.getDate());
+  const l=doDia(key).filter(x=>x.st==="a");
+  abrirFolha(`<h2>Confirmar horários de amanhã</h2>
+   <p class="vazio" style="margin-bottom:10px">${SEML[am.getDay()][0].toUpperCase()+SEML[am.getDay()].slice(1)}, ${am.getDate()} de ${am.toLocaleDateString("pt-BR",{month:"long"})}. Mande a mensagem pelo WhatsApp e marque quem confirmou.</p>
+   ${l.length?l.map(x=>{const tel=telDe(x);return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${hm(min(x.h)+durAg(x))}</small></div>
+     <div><div class="q">${esc(x.cli)}<span class="st${x.cf?" cf":""}">${x.cf?"Confirmado":"Aguardando"}</span></div><div class="d">${esc(nomeAg(x))}</div>
+     <div class="bt">${tel?`<a class="btn" href="${wa(tel,msgConf(x,key))}" target="_blank" rel="noopener">Mandar no WhatsApp</a>`:`<span class="vazio">Sem WhatsApp cadastrado</span>`}
+     <button class="btn${x.cf?"":" pri"}" data-act="cf" data-k="${key}" data-id="${x.id}">${x.cf?"Desfazer confirmação":"Cliente confirmou"}</button></div></div></div>`}).join(""):`<p class="vazio">Nenhum horário para amanhã.</p>`}
+   <div class="acoes"><button class="btn" data-act="fechar">Fechar</button></div>`)}
+function folhaDesp(id){
+  const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),pre=ym(ano,mes);
+  const o=id?S.desp.find(z=>z.id===id):{id:null,d:hk.startsWith(pre)?hk:pre+"-01",desc:"",val:"",cat:"Material"};F={...o};
+  const descs=[...new Set(S.desp.map(z=>z.desc))].sort();
+  abrirFolha(`<h2>${id?"Editar despesa":"Nova despesa"}</h2>
+   <label for="dDesc">O que foi gasto</label><input id="dDesc" list="lDesp" maxlength="60" value="${esc(o.desc)}" placeholder="Ex.: Esmaltes, algodão, aluguel">
+   <datalist id="lDesp">${descs.map(z=>`<option value="${esc(z)}">`).join("")}</datalist>
+   <div class="linha"><div><label for="dVal">Valor (R$)</label><input id="dVal" type="number" step="0.01" min="0" inputmode="decimal" value="${o.val}"></div>
+   <div><label for="dData">Data</label><input id="dData" type="date" value="${o.d}"></div></div>
+   <label for="dCat">Tipo</label><select id="dCat">${CATS.map(z=>`<option${z===o.cat?" selected":""}>${z}</option>`).join("")}</select>
+   <div class="aviso" id="dAviso"></div>
+   <div class="acoes">${id?`<button class="btn perigo" data-act="despDel">Excluir</button>`:""}<button class="btn" data-act="fechar">Cancelar</button><button class="btn pri" data-act="despSalvar">Salvar</button></div>`)}
+function desenharGanhosExtra(mn){
+  const g=soma(new Date(ano,mes,1),new Date(ano,mes+1,0)),prev=g.p+planosAbertos(ano,mes);
+  const dl=despMes(ano,mes).sort((p,q)=>p.d.localeCompare(q.d)),dt=dl.reduce((s,z)=>s+(+z.val||0),0),lu=g.r-dt;
+  $("lucro").innerHTML=`<div><small>Recebido</small><b>${brl(g.r)}</b></div><div><small>Despesas</small><b>${brl(dt)}</b></div>
+    <div class="${lu>=0?"pos":"neg"}"><small>Lucro do mês</small><b>${brl(lu)}</b></div>
+    <p>Se tudo o que está previsto for pago: lucro de ${brl(prev-dt)}.</p>`;
+  $("despesas").innerHTML=`<p class="tot">${mn}: <b>${brl(dt)}</b> em ${dl.length} ${dl.length===1?"despesa":"despesas"}</p>`
+    +dl.map(z=>`<button class="item" data-act="despEd" data-id="${z.id}"><div><b>${esc(z.desc)}</b><span>${z.d.slice(8,10)}/${z.d.slice(5,7)} · ${esc(z.cat)}</span></div><span class="v">${brl(z.val)}</span></button>`).join("")
+    +`<div class="acoes" style="margin-top:4px"><button class="btn pri" data-act="despNova">+ Despesa</button></div>`;
+  const pend=[];for(const d in S.ag)for(const x of S.ag[d])if(x.st==="c"&&x.pend)pend.push({d,x});
+  pend.sort((p,q)=>(p.d+p.x.h).localeCompare(q.d+q.x.h));
+  const tp=pend.reduce((s,o)=>s+(+o.x.val||0),0);
+  $("receber").innerHTML=pend.length?`<p class="tot">Total a receber: <b>${brl(tp)}</b></p>`+pend.map(({d,x})=>{const tel=telDe(x);
+      const msg=`Olá, ${x.cli}!${apres()} Passando para lembrar do pagamento do atendimento de ${nomeAg(x)} do dia ${d.slice(8,10)}/${d.slice(5,7)}, no valor de ${brl(x.val)}. Qualquer dúvida, é só me chamar.`;
+      return `<div class="item" style="display:block;cursor:default"><div style="display:flex;justify-content:space-between;gap:10px"><div><b>${esc(x.cli)}</b><span>${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(2,4)} · ${esc(nomeAg(x))}</span></div><span class="v">${brl(x.val)}</span></div>
+      <div class="bt"><button class="btn pri" data-act="receber" data-k="${d}" data-id="${x.id}" data-volta="ganhos">Recebi</button>${tel?`<a class="btn" href="${wa(tel,msg)}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>`:""}</div></div>`}).join("")
+    :`<p class="vazio">Nenhum pagamento pendente. Quando uma cliente for atendida e não pagar na hora, escolha "Ainda não pagou" ao concluir.</p>`}
 
 let busca="";
 function folhaClientes(){fechar();desenhar()}
@@ -539,7 +618,7 @@ function folhaCli(id){
    <label for="ciObs">Observação</label><textarea id="ciObs" maxlength="200" placeholder="Ex.: prefere esmalte claro, unha quadrada">${esc(c.obs)}</textarea>
    <label class="chk"><input type="checkbox" id="ciPlano"${F.plano.ativo?" checked":""}> Tem plano mensal</label>
    <div id="ciPlanoBox"></div>
-   ${hist.length?`<label>Últimos atendimentos</label>`+hist.map(({d,x})=>`<div class="hist"><b>${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(2,4)} ${x.h}</b><span>${esc(sv(x.sv).nome)} · ${brl(x.val)} · ${STN2[x.st]}</span></div>`).join(""):""}
+   ${hist.length?`<label>Últimos atendimentos</label>`+hist.map(({d,x})=>`<div class="hist"><b>${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(2,4)} ${x.h}</b><span>${esc(nomeAg(x))} · ${brl(x.val)} · ${stTxt(x)}</span></div>`).join(""):""}
    <div class="aviso" id="ciAviso"></div>
    <div class="acoes">${id?`<button class="btn perigo" data-act="cliDel">Excluir</button>`:""}
     <button class="btn" data-act="clientes">Voltar</button><button class="btn pri" data-act="cliSalvar">Salvar</button></div>`);
@@ -598,7 +677,11 @@ function avisoBk(){const c=LS.get(BKC,{}),fr=c.freq||"s",hk=hojeK(),el=$("bkAvis
 
 function folhaAjustes(){
   const {ini,fim,passo}=S.cfg;
-  $("ajustesBox").innerHTML=(`<h3 class="sec">Horário de atendimento</h3>
+  $("ajustesBox").innerHTML=(`<h3 class="sec">Nome do salão</h3>
+   <p class="vazio">Aparece no topo do app, no PDF e nas mensagens de WhatsApp.</p>
+   <label for="cNome">Nome</label><input id="cNome" maxlength="40" value="${esc(S.cfg.nome||"")}" placeholder="Ex.: Studio da Ana">
+   <div class="acoes"><button class="btn pri" data-act="salvarNome">Salvar nome</button></div>
+   <h3 class="sec">Horário de atendimento</h3>
    <div class="linha"><div><label for="cIni">Abre às</label><input id="cIni" type="time" value="${ini}"></div>
    <div><label for="cFim">Fecha às</label><input id="cFim" type="time" value="${fim}"></div></div>
    <label for="cPasso">Intervalo entre horários</label>
@@ -635,18 +718,35 @@ document.addEventListener("click",e=>{
   else if(a==="editar")folhaForm(id);
   else if(a==="voltar")folhaDia(dSel);
   else if(a==="st"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===id);
-    if(b.dataset.st==="c"&&+x.val>0){folhaPag("ag",id);return}
-    x.st=b.dataset.st;delete x.ex;if(x.st!=="c")delete x.pg;salvar();desenhar();folhaDia(dSel)}
+    if(b.dataset.st==="c"&&+x.val>0){folhaPag("ag",id,k(ano,mes,dSel),"dia");return}
+    x.st=b.dataset.st;delete x.ex;if(x.st!=="c"){delete x.pg;delete x.pend}if(x.st!=="a")delete x.cf;salvar();desenhar();folhaDia(dSel)}
   else if(a==="fSv"){lerForm();F.sv=id;F.val=sv(id).preco;autoPl();$("fVal").value=F.val;desenharForm()}
   else if(a==="fPl"){lerForm();const i=F.pl.indexOf(id);if(i>=0)F.pl.splice(i,1);else F.pl.push(id);
     if(F.pl.length>1){const j=servJunto(F.pl);if(j)F.sv=j.id}else if(F.pl.length===1)F.sv=F.pl[0];
     F.val=F.pl.length?0:sv(F.sv).preco;$("fVal").value=F.val;desenharForm()}
   else if(a==="pagar"){const pg=b.dataset.pg;
-    if(PG.tipo==="ag"){const x=S.ag[k(ano,mes,dSel)].find(z=>z.id===PG.id);x.st="c";x.pg=pg;delete x.ex;salvar();desenhar();folhaDia(dSel)}
+    if(PG.tipo==="ag"){const x=S.ag[PG.key].find(z=>z.id===PG.id);x.st="c";delete x.ex;delete x.cf;
+      if(pg==="pend"){x.pend=1;delete x.pg}else{x.pg=pg;delete x.pend}
+      salvar();desenhar();if(PG.volta==="dia")folhaDia(dSel);else fechar()}
     else{const c=S.cli.find(z=>z.id===PG.id),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),pre=ym(ano,mes);
       const d=hk.startsWith(pre)?hk:hk<pre?pre+"-01":k(ano,mes,new Date(ano,mes+1,0).getDate());
       S.pp[c.id+"|"+pre]={val:+c.plano.valor||0,pg,d};salvar();desenhar();fechar()}}
-  else if(a==="pagVoltar"){if(PG&&PG.tipo==="ag")folhaDia(dSel);else fechar()}
+  else if(a==="pagVoltar"){if(PG&&PG.volta==="dia")folhaDia(dSel);else fechar()}
+  else if(a==="receber")folhaPag("ag",id,b.dataset.k,b.dataset.volta);
+  else if(a==="conf")folhaConf();
+  else if(a==="cf"){const x=(S.ag[b.dataset.k]||[]).find(z=>z.id===id);if(x){if(x.cf)delete x.cf;else x.cf=1;salvar();desenhar();if(folhaAt==="conf")folhaConf();else folhaDia(dSel)}}
+  else if(a==="despNova")folhaDesp(null);
+  else if(a==="despEd")folhaDesp(id);
+  else if(a==="despSalvar"){const d=$("dData").value,v=+$("dVal").value||0,ds=$("dDesc").value.trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){$("dAviso").textContent="Escolha a data.";return}
+    if(!ds){$("dAviso").textContent="Escreva o que foi gasto.";return}
+    if(v<=0){$("dAviso").textContent="Coloque o valor.";return}
+    const o={d,desc:ds,val:v,cat:$("dCat").value};
+    if(F.id)Object.assign(S.desp.find(z=>z.id===F.id),o);else S.desp.push({id:uid(),...o});
+    salvar();desenhar();fechar()}
+  else if(a==="despDel"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para excluir";return}
+    S.desp=S.desp.filter(z=>z.id!==F.id);salvar();desenhar();fechar()}
+  else if(a==="salvarNome"){S.cfg.nome=$("cNome").value.trim();salvar();desenhar();b.textContent="Salvo ✓"}
   else if(a==="plPagar")folhaPag("pl",id);
   else if(a==="plDesf"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para desfazer";return}
     delete S.pp[id+"|"+ym(ano,mes)];salvar();desenhar()}
@@ -676,7 +776,7 @@ document.addEventListener("click",e=>{
   else if(a==="ajustes")irPara("ajustes");
   else if(a==="mAnt"){mes--;if(mes<0){mes=11;ano--}desenhar()}
   else if(a==="mProx"){mes++;if(mes>11){mes=0;ano++}desenhar()}
-  else if(a==="salvarCfg"){S.cfg={ini:$("cIni").value||"08:00",fim:$("cFim").value||"19:00",passo:+$("cPasso").value||30};salvar();b.textContent="Salvo ✓"}
+  else if(a==="salvarCfg"){Object.assign(S.cfg,{ini:$("cIni").value||"08:00",fim:$("cFim").value||"19:00",passo:+$("cPasso").value||30});salvar();b.textContent="Salvo ✓"}
   else if(a==="copiar"){const t=$("bkOut");t.select();
     (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>b.textContent="Copiado ✓",()=>{try{document.execCommand("copy");b.textContent="Copiado ✓"}catch(err){b.textContent="Selecione e copie"}})}
   else if(a==="restaurar")restaurarDe($("bkIn").value,"bkAviso");
@@ -776,7 +876,7 @@ function gerarPDF(a,m){
     ["Horário","Cliente","Telefone","Serviço","Situação"].forEach((t,i)=>P.text(t,COL[i],y+12.5,8.5,{bold:1,cor:"#ffffff"}));
     P.text("Valor",R-6,y+12.5,8.5,{bold:1,cor:"#ffffff",align:"r"});y+=22};
   const nova=()=>{P.page();P.rect(0,0,595,72,AC);
-    P.text("Agendamento de Clientes",M,32,18,{bold:1,cor:"#ffffff"});P.text(mt,M,53,12,{cor:"#ffffff"});
+    P.text(nomeSalao()||"Agendamento de Clientes",M,32,18,{bold:1,cor:"#ffffff",max:R-M});P.text(mt,M,53,12,{cor:"#ffffff"});
     P.text("Gerado em "+ger,R,53,9,{align:"r",cor:"#ffffff"});y=94;if(naTabela)cab()};
   const cabe=h=>{if(y+h>842-50)nova()};
   nova();
@@ -785,11 +885,12 @@ function gerarPDF(a,m){
   const val=todos.filter(x=>x.st!=="f");
   const gm=soma(new Date(a,m,1),new Date(a,m+1,0)),prev=gm.p+planosAbertos(a,m),rec=gm.r;
   // caixas de resumo
-  const caixas=[["Atendimentos",String(val.length)],["Previsto no mês",brl(prev)],["Recebido",brl(rec)],["Faltas",String(todos.length-val.length)]];
+  const dps=despMes(a,m).sort((p,q)=>p.d.localeCompare(q.d)),dtot=dps.reduce((s,z)=>s+(+z.val||0),0);
+  const caixas=[["Recebido",brl(rec)],["Despesas",brl(dtot)],["Lucro do mês",brl(rec-dtot)],["Previsto no mês",brl(prev)]];
   const bw=(R-M-24)/4;
   caixas.forEach(([l,v],i)=>{const x=M+i*(bw+8);P.rect(x,y,bw,50,"#f4f1ec");P.rect(x,y,3,50,AC);
-    P.text(l,x+10,y+17,8.5,{cor:MU});P.text(v,x+10,y+38,14,{bold:1,max:bw-16})});
-  y+=72;
+    P.text(l,x+10,y+17,8.5,{cor:MU});P.text(v,x+10,y+38,14,{bold:1,max:bw-16,cor:l==="Lucro do mês"?(rec-dtot<0?"#b3261e":"#1f6b3a"):"#1f2328"})});
+  y+=66;P.text(`${val.length} ${val.length===1?"atendimento":"atendimentos"} · ${todos.length-val.length} ${todos.length-val.length===1?"falta":"faltas"}`,M,y,9,{cor:MU});y+=26;
   // por serviço
   P.text("Por serviço",M,y,12,{bold:1});y+=8;
   const porSv={};val.forEach(x=>{const s=porSv[x.sv]=porSv[x.sv]||{q:0,t:0};s.q++;s.t+=+x.val||0});
@@ -815,6 +916,15 @@ function gerarPDF(a,m){
   cabe(90);P.text("Recebido por forma de pagamento",M,y,12,{bold:1});y+=22;
   [["p","Pix"],["d","Dinheiro"],["c","Cartão"],["n","Não informado"]].filter(([z])=>z!=="n"||gm.f.n).forEach(([z,t])=>{cabe(18);
     P.text(t,M,y,10);P.text(brl(gm.f[z]),R,y,10,{align:"r",bold:1});P.linha(M,y+6,R,LN);y+=18});
+  const apend=val.filter(x=>x.st==="c"&&x.pend).reduce((s,x)=>s+(+x.val||0),0);
+  if(apend){cabe(18);P.text("A receber (atendidas que ainda não pagaram)",M,y,10,{cor:"#b3261e"});P.text(brl(apend),R,y,10,{align:"r",bold:1,cor:"#b3261e"});P.linha(M,y+6,R,LN);y+=18}
+  y+=14;
+  // despesas
+  cabe(60);P.text("Despesas do mês",M,y,12,{bold:1});y+=22;
+  if(!dps.length){P.text("Nenhuma despesa lançada.",M,y,10,{cor:MU});y+=18}
+  dps.forEach(z=>{cabe(18);P.text(`${z.d.slice(8,10)}/${z.d.slice(5,7)}`,M,y,10,{cor:MU});P.text(z.desc,M+44,y,10,{max:260});
+    P.text(z.cat,R-150,y,9,{cor:MU,max:90});P.text(brl(z.val),R,y,10,{align:"r"});P.linha(M,y+6,R,LN);y+=18});
+  if(dps.length){cabe(18);P.text("Total de despesas",M,y,10,{bold:1});P.text(brl(dtot),R,y,10,{align:"r",bold:1});y+=18}
   y+=14;
   // planos mensais
   const pls=S.cli.filter(planoAtivo).sort((p,q)=>p.nome.localeCompare(q.nome,"pt-BR"));
@@ -838,14 +948,14 @@ function gerarPDF(a,m){
     l.forEach(x=>{cabe(18);const s=sv(x.sv),c=x.st==="f"?MU:"#1f2328";const b=y+12;
       P.text(x.h,COL[0],b,9.5,{bold:1,cor:c});P.text(x.cli,COL[1],b,9.5,{cor:c,max:138});
       P.text(x.tel||achaCli(x.cli)?.tel||"-",COL[2],b,9,{cor:MU,max:86});P.rect(COL[3],b-7.5,8,8,cor(x.sv));
-      P.text(nomeAg(x),COL[3]+12,b,9.5,{cor:c,max:112});P.text(x.st==="c"&&FP[x.pg]?"Pago · "+FP[x.pg]:STX[x.st],COL[4],b,9,{cor:x.st==="c"?"#1f6b3a":x.st==="f"?"#b3261e":MU,bold:x.st!=="a",max:R-COL[4]-56});
+      P.text(nomeAg(x),COL[3]+12,b,9.5,{cor:c,max:112});P.text(x.st==="c"?(x.pend?"A receber":FP[x.pg]?"Pago · "+FP[x.pg]:"Concluído"):x.st==="a"&&x.cf?"Confirmado":STX[x.st],COL[4],b,9,{cor:x.st==="c"&&!x.pend?"#1f6b3a":x.st==="f"||x.pend?"#b3261e":MU,bold:x.st!=="a",max:R-COL[4]-56});
       P.text(x.pl&&x.pl.length&&!+x.val?"Plano":brl(x.val),R-6,b,9.5,{cor:c,align:"r"});P.linha(M,y+17,R,LN);y+=18;
       if(x.obs){cabe(14);P.text("Obs.: "+x.obs,COL[1],y+7,8,{cor:MU,max:R-COL[1]-6});y+=13}});
     y+=6});
   if(!dias.length){P.text("Nenhum horário marcado neste mês.",M+6,y+10,10,{cor:MU})}
   else{cabe(30);y+=4;P.rect(M,y,R-M,22,"#2b2b2b");P.text("Total previsto do mês",M+6,y+15,10,{bold:1,cor:"#ffffff"});
     P.text(brl(prev),R-6,y+15,10,{bold:1,cor:"#ffffff",align:"r"})}
-  for(let i=0;i<P.n;i++){P.usar(i);P.linha(M,842-34,R,LN);P.text("Agendamento de Clientes – "+mt,M,842-22,8,{cor:MU});
+  for(let i=0;i<P.n;i++){P.usar(i);P.linha(M,842-34,R,LN);P.text((nomeSalao()||"Agendamento de Clientes")+" – "+mt,M,842-22,8,{cor:MU,max:400});
     P.text(`Página ${i+1} de ${P.n}`,R,842-22,8,{cor:MU,align:"r"})}
   return P.bytes();
 }
