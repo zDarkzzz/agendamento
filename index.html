@@ -79,6 +79,10 @@ h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
 .mais{font-size:.65rem;color:var(--muted);font-weight:700}
 .pdfbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-2px 0 12px}
 .sec{font-size:1rem;margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+.cli{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;min-height:44px}
+.cli b{display:block;font-size:.95rem}.cli span{display:block;font-size:.8rem;color:var(--muted)}
+.hist{font-size:.82rem;border-top:1px solid var(--line);padding:6px 0;display:flex;justify-content:space-between;gap:8px}
+.hist span{color:var(--muted)}
 .nota{font-size:.75rem;color:var(--muted);margin-top:10px}
 /* Folha */
 .fundo{position:fixed;inset:0;background:rgba(20,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
@@ -155,6 +159,10 @@ h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
 <p class="vazio" style="margin-bottom:8px">Toque em um serviço para mudar o nome, o valor, o tempo ou a cor.</p>
 <div class="legenda" id="legenda"></div>
 
+<h3 class="sec">Clientes</h3>
+<p class="vazio" style="margin-bottom:8px" id="cliInfo"></p>
+<button class="btn" data-act="clientes">Ver e cadastrar clientes</button>
+
 <h3 class="sec">Ajustes e cópia de segurança</h3>
 <button class="btn" data-act="ajustes">Horário de atendimento e cópia de segurança</button>
 
@@ -198,6 +206,18 @@ let S;
 try{S=JSON.parse(localStorage.getItem(CHAVE))}catch(e){}
 if(!S||!S.serv)S=padrao();
 const salvar=()=>{try{localStorage.setItem(CHAVE,JSON.stringify(S))}catch(e){}};
+const mesmo=(p,q)=>String(p||"").trim().toLowerCase()===String(q||"").trim().toLowerCase();
+const achaCli=n=>S.cli.find(c=>mesmo(c.nome,n));
+function prepara(){
+  if(S.cli)return;S.cli=[];
+  Object.keys(S.ag).sort().forEach(d=>S.ag[d].forEach(x=>{if(!x.cli)return;let c=achaCli(x.cli);
+    if(!c){c={id:uid(),nome:x.cli.trim(),tel:"",obs:"",ex:1};S.cli.push(c)}
+    if(x.tel)c.tel=x.tel;if(!x.ex)delete c.ex}));
+}
+prepara();
+function guardaCli(nome,tel){nome=String(nome||"").trim();if(!nome)return;let c=achaCli(nome);
+  if(!c){S.cli.push({id:uid(),nome,tel:tel||"",obs:""});return}delete c.ex;if(tel&&!c.tel)c.tel=tel}
+function atendsDe(nome){const l=[];for(const d in S.ag)for(const x of S.ag[d])if(mesmo(x.cli,nome))l.push({d,x});return l.sort((p,q)=>(p.d+p.x.h).localeCompare(q.d+q.x.h))}
 const sv=id=>S.serv.find(x=>x.id===id)||{nome:"(serviço removido)",cor:11,dur:60,preco:0};
 const cor=id=>hx(sv(id).cor);
 const tc=id=>`background:${cor(id)};color:${tinta(cor(id))}`;
@@ -239,6 +259,7 @@ function desenhar(){
       ${l.length>lim?`<span class="mais">+${l.length-lim}</span>`:""}</button>`;
   }
   $("grade").innerHTML=h;
+  $("cliInfo").textContent=S.cli.length?`${S.cli.length} ${S.cli.length===1?"cliente salva":"clientes salvas"}. Toque para ver, buscar ou editar.`:"Nenhuma cliente salva ainda. Elas são salvas sozinhas quando você marca um horário.";
   const temEx=Object.values(S.ag).some(l=>l.some(x=>x.ex));
   $("nota").innerHTML=temEx?`Os horários deste mês são exemplos. <button class="btn" data-act="limparEx" style="min-height:32px;margin-left:6px">Apagar exemplos</button>`:"Os dados ficam salvos só neste aparelho. Use Ajustes → Cópia de segurança de vez em quando.";
   // hoje
@@ -256,11 +277,11 @@ function folhaDia(d){
   const tot=l.filter(x=>x.st!=="f").reduce((a,x)=>a+(+x.val||0),0);
   abrirFolha(`<h2>${SEML[dt.getDay()]}, ${d} de ${dt.toLocaleDateString("pt-BR",{month:"long"})}</h2>
    ${l.length?l.map(x=>{const s=sv(x.sv),fim=hm(min(x.h)+(+s.dur||0));
-     const tel=(x.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
+     const tel=(x.tel||achaCli(x.cli)?.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
      const msg=`Olá, ${x.cli}! Passando para confirmar seu horário de ${s.nome} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${pad(d)}/${pad(mes+1)}, às ${x.h}. Posso confirmar?`;
      return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
       <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}</span></div>
-      <div class="d">${esc(s.nome)} · ${brl(x.val)}${x.tel?" · "+esc(x.tel):""}</div>
+      <div class="d">${esc(s.nome)} · ${brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
       <div class="bt">
         ${x.st!=="c"?`<button class="btn" data-act="st" data-id="${x.id}" data-st="c">Concluído</button>`:`<button class="btn" data-act="st" data-id="${x.id}" data-st="a">Desfazer</button>`}
@@ -277,9 +298,10 @@ let F=null; // formulário em edição
 function folhaForm(id){
   const key=k(ano,mes,dSel),x=id?(S.ag[key]||[]).find(a=>a.id===id):null;
   F=x?{...x}:{id:null,h:"",cli:"",tel:"",sv:S.serv[0]?.id,val:S.serv[0]?.preco||0,st:"a",obs:""};
-  const clientes=[...new Set(Object.values(S.ag).flat().map(a=>a.cli).filter(Boolean))].sort();
+  const clientes=S.cli.map(c=>c.nome).sort((p,q)=>p.localeCompare(q,"pt-BR"));
   abrirFolha(`<h2>${x?"Editar horário":"Novo horário"} · dia ${dSel}</h2>
    <label for="fCli">Cliente</label><input id="fCli" list="lCli" value="${esc(F.cli)}" placeholder="Nome da cliente" autocomplete="off">
+   <div class="vazio" id="fCliObs" style="margin-top:4px"></div>
    <datalist id="lCli">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
    <label for="fTel">WhatsApp (com DDD)</label><input id="fTel" inputmode="tel" value="${esc(F.tel)}" placeholder="18 99999-9999">
    <label>Serviço</label><div class="chips" id="fSv"></div>
@@ -327,6 +349,35 @@ function pintarCores(){
   $("sCorNome").textContent=pers?"Cor escolhida por você ("+F.cor.toUpperCase()+")":PAL[F.cor][0];
 }
 
+let busca="";
+function folhaClientes(){
+  abrirFolha(`<h2>Clientes (${S.cli.length})</h2>
+   <input id="cBusca" placeholder="Buscar pelo nome" value="${esc(busca)}" autocomplete="off">
+   <div class="acoes" style="margin-top:10px"><button class="btn pri" data-act="cliNovo">+ Nova cliente</button></div>
+   <div id="cLista" style="margin-top:12px"></div>
+   <div class="acoes"><button class="btn" data-act="fechar">Fechar</button></div>`);
+  listarCli()}
+function listarCli(){
+  const q=busca.trim().toLowerCase(),hj=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()),br=d=>d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4);
+  const l=S.cli.filter(c=>c.nome.toLowerCase().includes(q)).sort((p,r)=>p.nome.localeCompare(r.nome,"pt-BR"));
+  $("cLista").innerHTML=l.length?l.map(c=>{const at=atendsDe(c.nome).filter(o=>o.x.st!=="f");
+      const pas=at.filter(o=>o.d<=hj),fut=at.filter(o=>o.d>hj);
+      const info=[c.tel,pas.length+(pas.length===1?" atendimento":" atendimentos"),pas.length?"último "+br(pas[pas.length-1].d):"",fut.length?"próximo "+br(fut[0].d):""].filter(Boolean).join(" · ");
+      return `<button class="cli" data-act="cliEd" data-id="${c.id}"><b>${esc(c.nome)}</b><span>${esc(info)}</span></button>`}).join("")
+    :`<p class="vazio">${S.cli.length?"Nenhuma cliente com esse nome.":"Nenhuma cliente cadastrada ainda."}</p>`}
+function folhaCli(id){
+  const c=id?S.cli.find(x=>x.id===id):{id:null,nome:"",tel:"",obs:""};F={...c};
+  const STN2={a:"Agendado",c:"Concluído",f:"Faltou"};
+  const hist=id?atendsDe(c.nome).slice(-8).reverse():[];
+  abrirFolha(`<h2>${id?"Editar cliente":"Nova cliente"}</h2>
+   <label for="ciNome">Nome</label><input id="ciNome" value="${esc(c.nome)}" maxlength="60" placeholder="Nome da cliente">
+   <label for="ciTel">WhatsApp (com DDD)</label><input id="ciTel" inputmode="tel" value="${esc(c.tel)}" placeholder="18 99999-9999">
+   <label for="ciObs">Observação</label><textarea id="ciObs" maxlength="200" placeholder="Ex.: prefere esmalte claro, unha quadrada">${esc(c.obs)}</textarea>
+   ${hist.length?`<label>Últimos atendimentos</label>`+hist.map(({d,x})=>`<div class="hist"><b>${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(2,4)} ${x.h}</b><span>${esc(sv(x.sv).nome)} · ${brl(x.val)} · ${STN2[x.st]}</span></div>`).join(""):""}
+   <div class="aviso" id="ciAviso"></div>
+   <div class="acoes">${id?`<button class="btn perigo" data-act="cliDel">Excluir</button>`:""}
+    <button class="btn" data-act="clientes">Voltar</button><button class="btn pri" data-act="cliSalvar">Salvar</button></div>`)}
+
 function folhaAjustes(){
   const {ini,fim,passo}=S.cfg;
   abrirFolha(`<h2>Ajustes</h2>
@@ -362,7 +413,7 @@ document.addEventListener("click",e=>{
     if(!F.h){$("fAviso").textContent="Escolha um horário.";return}
     const key=k(ano,mes,dSel),l=S.ag[key]=S.ag[key]||[];delete F.ex;
     if(F.id){l[l.findIndex(z=>z.id===F.id)]=F}else{F.id=uid();l.push(F)}
-    salvar();desenhar();folhaDia(dSel)}
+    guardaCli(F.cli,F.tel);salvar();desenhar();folhaDia(dSel)}
   else if(a==="excluir"){const key=k(ano,mes,dSel);S.ag[key]=S.ag[key].filter(z=>z.id!==F.id);if(!S.ag[key].length)delete S.ag[key];salvar();desenhar();folhaDia(dSel)}
   else if(a==="serv")folhaServ(id);
   else if(a==="cor"){F.cor=+b.dataset.i;pintarCores()}
@@ -375,15 +426,29 @@ document.addEventListener("click",e=>{
   else if(a==="salvarCfg"){S.cfg={ini:$("cIni").value||"08:00",fim:$("cFim").value||"19:00",passo:+$("cPasso").value||30};salvar();b.textContent="Salvo ✓"}
   else if(a==="copiar"){const t=$("bkOut");t.select();
     (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>b.textContent="Copiado ✓",()=>{try{document.execCommand("copy");b.textContent="Copiado ✓"}catch(err){b.textContent="Selecione e copie"}})}
-  else if(a==="restaurar"){try{const n=JSON.parse($("bkIn").value);if(!n.serv||!n.ag)throw 0;S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};salvar();desenhar();fechar()}
+  else if(a==="restaurar"){try{const n=JSON.parse($("bkIn").value);if(!n.serv||!n.ag)throw 0;S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};prepara();salvar();desenhar();fechar()}
     catch(err){$("bkAviso").textContent="Esse texto não é uma cópia válida da agenda."}}
-  else if(a==="limparEx"){for(const key in S.ag){S.ag[key]=S.ag[key].filter(x=>!x.ex);if(!S.ag[key].length)delete S.ag[key]}salvar();desenhar()}
+  else if(a==="limparEx"){for(const key in S.ag){S.ag[key]=S.ag[key].filter(x=>!x.ex);if(!S.ag[key].length)delete S.ag[key]}S.cli=S.cli.filter(c=>!c.ex);salvar();desenhar()}
+  else if(a==="clientes")folhaClientes();
+  else if(a==="cliNovo")folhaCli(null);
+  else if(a==="cliEd")folhaCli(id);
+  else if(a==="cliSalvar"){const nome=$("ciNome").value.trim(),tel=$("ciTel").value.trim(),obs=$("ciObs").value.trim();
+    if(!nome){$("ciAviso").textContent="Escreva o nome da cliente.";return}
+    const outra=achaCli(nome);if(outra&&outra.id!==F.id){$("ciAviso").textContent="Já existe uma cliente com esse nome.";return}
+    if(F.id){const c=S.cli.find(x=>x.id===F.id);
+      if(!mesmo(c.nome,nome))for(const d in S.ag)S.ag[d].forEach(x=>{if(mesmo(x.cli,c.nome))x.cli=nome});
+      Object.assign(c,{nome,tel,obs});delete c.ex}
+    else S.cli.push({id:uid(),nome,tel,obs});
+    salvar();desenhar();folhaClientes()}
+  else if(a==="cliDel"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para excluir";return}
+    S.cli=S.cli.filter(c=>c.id!==F.id);salvar();desenhar();folhaClientes()}
 });
 document.addEventListener("input",e=>{
   if(e.target.id==="fH"&&F){F.h=e.target.value;$("fAviso").textContent=F.h&&conflito(F.h)?"Atenção: esse horário bate com outro atendimento.":"";
     document.querySelectorAll(".slot").forEach(s=>s.classList.toggle("sel",s.dataset.h===F.h))}
-  if(e.target.id==="fCli"){const n=e.target.value.trim();
-    const ult=Object.values(S.ag).flat().filter(x=>x.cli===n&&x.tel).pop();if(ult&&!$("fTel").value)$("fTel").value=ult.tel}
+  if(e.target.id==="fCli"){const c=achaCli(e.target.value);
+    $("fCliObs").textContent=c&&c.obs?"Obs. da cliente: "+c.obs:"";if(c&&c.tel&&!$("fTel").value)$("fTel").value=c.tel}
+  if(e.target.id==="cBusca"){busca=e.target.value;listarCli()}
 });
 document.addEventListener("change",e=>{if(e.target.id==="sCustom"&&F){F.cor=e.target.value.toLowerCase();pintarCores()}});
 fundo.addEventListener("click",e=>{if(e.target===fundo)fechar()});
