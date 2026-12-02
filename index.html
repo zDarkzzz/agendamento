@@ -102,6 +102,12 @@ h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
 .bolas i.over{background:#b3261e;border-color:#b3261e}
 .plano .bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.plano .bt .btn{min-height:38px;font-size:.8rem}
 .plano .bt a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.bkav{background:light-dark(#fff6db,#3a3220);border:1px solid light-dark(#f0d98a,#6b5a2a);border-radius:12px;padding:10px 12px;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.88rem}
+.bkav span{flex:1 1 200px}
+.copia{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0;font-size:.85rem}
+.copia span{color:var(--muted)}.copia .btn{min-height:36px;font-size:.78rem}
+details.txt{margin-top:12px}details.txt summary{cursor:pointer;font-size:.85rem;font-weight:700;color:var(--muted);padding:6px 0}
+.arq{position:relative;overflow:hidden;display:inline-flex;align-items:center}.arq input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .nota{font-size:.75rem;color:var(--muted);margin-top:10px}
 /* Folha */
 .fundo{position:fixed;inset:0;background:rgba(20,12,16,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
@@ -156,6 +162,7 @@ h1{font-size:1.35rem;font-weight:750;letter-spacing:-.01em}
   </div>
 </div>
 
+<div id="bkAvisoTopo"></div>
 <section class="hoje"><div class="hcab"><button class="btn sq" id="dAnt" aria-label="Dia anterior">‹</button><h2 id="hojeTit">Hoje</h2><button class="btn sq" id="dProx" aria-label="Próximo dia">›</button></div><div class="hlist" id="hojeLista"></div></section>
 
 <div class="nav">
@@ -262,6 +269,25 @@ function usoPlano(nome,a,m,ex){const u={},pre=ym(a,m)+"-";
     for(const x of S.ag[d]){if(x.id===ex||x.st==="f"||!x.pl||!mesmo(x.cli,nome))continue;
       for(const s of x.pl){const o=u[s]=u[s]||{f:0,m:0};if(x.st==="c")o.f++;else o.m++}}}
   return u}
+const SEMC=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+// cria os horários fixos do plano no mês (só uma vez por mês; não mexe em meses passados nem em dias que já passaram)
+function gerarFixos(c,a,m){const p=c.plano,fx=p&&p.fixo;if(!planoAtivo(c)||!fx||!fx.on)return 0;
+  const pre=ym(a,m),hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
+  if(S.ger[c.id+"|"+pre]||pre<hk.slice(0,7))return 0;S.ger[c.id+"|"+pre]=1;
+  const datas=[],ult=new Date(a,m+1,0).getDate();for(let d=1;d<=ult;d++)if(new Date(a,m,d).getDay()===+fx.dia)datas.push(d);
+  const usados={};let n=0;
+  datas.slice(0,4).forEach((d,i)=>{
+    const its=p.itens.filter(it=>{const q=+it.q||0;if(q<=0||(usados[it.sv]||0)>=q)return false;
+      const passo=Math.max(1,Math.round(4/q));return ((i-(passo>1?(+fx.of||0):0))%passo+passo)%passo===0});
+    its.forEach(it=>usados[it.sv]=(usados[it.sv]||0)+1);
+    const key=k(a,m,d);if(!its.length||key<hk||(S.ag[key]||[]).some(x=>mesmo(x.cli,c.nome)))return;
+    let s=its[0].sv;if(its.length>1){const ok=S.serv.filter(z=>its.every(it=>combina(it.sv,z.id))).sort((x,y)=>palavras(x.nome).length-palavras(y.nome).length);if(ok[0])s=ok[0].id}
+    (S.ag[key]=S.ag[key]||[]).push({id:uid(),h:fx.h||"09:00",cli:c.nome,tel:"",sv:s,val:0,st:"a",obs:"",pl:its.map(it=>it.sv),fx:1});n++});
+  return n}
+// apaga os horários fixos ainda não feitos (de hoje em diante) para recriar com o novo dia/horário
+function refazerFixos(c,nomeAntigo){const hk=k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());S.ger=S.ger||{};
+  for(const d in S.ag){if(d<hk)continue;S.ag[d]=S.ag[d].filter(x=>!(x.fx&&x.st==="a"&&(mesmo(x.cli,c.nome)||mesmo(x.cli,nomeAntigo))));if(!S.ag[d].length)delete S.ag[d]}
+  for(const g in S.ger)if(g.startsWith(c.id+"|")&&g.slice(-7)>=hk.slice(0,7))delete S.ger[g]}
 function planosAbertos(a,m){return S.cli.filter(planoAtivo).filter(c=>!S.pp[c.id+"|"+ym(a,m)]).reduce((s,c)=>s+(+c.plano.valor||0),0)}
 
 const $=id=>document.getElementById(id);
@@ -276,6 +302,8 @@ function soma(d0,d1){let q=0,p=0,r=0;const f={d:0,c:0,p:0,n:0};
   for(const key in S.pp){const g=S.pp[key];if(g.d>=k0&&g.d<=k1){p+=+g.val||0;r+=+g.val||0;f[FP[g.pg]?g.pg:"n"]+=+g.val||0}}
   return{q,p,r,f}}
 function desenhar(){
+  if(S.cli.filter(planoAtivo).reduce((n,c)=>n+gerarFixos(c,ano,mes),0))salvar();
+  avisoBk();
   $("mes").textContent=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}).replace(" De "," de ");
   $("legenda").innerHTML=S.serv.map(s=>`<button class="leg" data-act="serv" data-id="${s.id}"><i style="background:${hx(s.cor)}"></i>${esc(s.nome)} <small>${brl(s.preco)}</small></button>`).join("")
     +`<button class="leg add" data-act="serv">+ Serviço</button>`;
@@ -327,7 +355,7 @@ function folhaDia(d){
      const tel=(x.tel||achaCli(x.cli)?.tel||"").replace(/\D/g,""),num=tel.length>=12?tel:"55"+tel;
      const msg=`Olá, ${x.cli}! Passando para confirmar seu horário de ${s.nome} ${dt.getDay()%6?"na":"no"} ${SEML[dt.getDay()]}, dia ${pad(d)}/${pad(mes+1)}, às ${x.h}. Posso confirmar?`;
      return `<div class="ag" style="border-left-color:${cor(x.sv)}"><div class="h">${x.h}<small>até ${fim}</small></div>
-      <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}${x.st==="c"&&FP[x.pg]?" · "+FP[x.pg]:""}</span>${x.pl&&x.pl.length?`<span class="st">Plano</span>`:""}</div>
+      <div><div class="q">${esc(x.cli)}<span class="st">${STN[x.st]}${x.st==="c"&&FP[x.pg]?" · "+FP[x.pg]:""}</span>${x.pl&&x.pl.length?`<span class="st">Plano${x.fx?" · fixo":""}</span>`:""}</div>
       <div class="d">${esc(s.nome)} · ${x.pl&&x.pl.length&&!+x.val?"pelo plano":brl(x.val)}${(x.tel||achaCli(x.cli)?.tel)?" · "+esc(x.tel||achaCli(x.cli).tel):""}</div>
       ${x.obs?`<div class="d">${esc(x.obs)}</div>`:""}
       <div class="bt">
@@ -345,9 +373,10 @@ let F=null; // formulário em edição
 function folhaForm(id){
   const key=k(ano,mes,dSel),x=id?(S.ag[key]||[]).find(a=>a.id===id):null;
   F=x?{...x,pl:[...(x.pl||[])]}:{id:null,h:"",cli:"",tel:"",sv:S.serv[0]?.id,val:S.serv[0]?.preco||0,st:"a",obs:"",pl:[]};
-  F._cid=achaCli(F.cli)?.id||"";
+  F._cid=achaCli(F.cli)?.id||"";F._d=key;
   const clientes=S.cli.map(c=>c.nome).sort((p,q)=>p.localeCompare(q,"pt-BR"));
-  abrirFolha(`<h2>${x?"Editar horário":"Novo horário"} · dia ${dSel}</h2>
+  abrirFolha(`<h2>${x?"Editar horário":"Novo horário"}</h2>
+   <label for="fData">Data</label><input id="fData" type="date" value="${key}">
    <label for="fCli">Cliente</label><input id="fCli" list="lCli" value="${esc(F.cli)}" placeholder="Nome da cliente" autocomplete="off">
    <div class="vazio" id="fCliObs" style="margin-top:4px"></div>
    <datalist id="lCli">${clientes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
@@ -364,8 +393,9 @@ function folhaForm(id){
      <button class="btn" data-act="voltar">Voltar</button><button class="btn pri" data-act="salvarAg">Salvar</button></div>`);
   desenharForm();
 }
+const fA=()=>+F._d.slice(0,4),fM=()=>+F._d.slice(5,7)-1;
 function ocupados(){
-  return (S.ag[k(ano,mes,dSel)]||[]).filter(a=>a.id!==F.id&&a.st!=="f").map(a=>[min(a.h),min(a.h)+(+sv(a.sv).dur||30)]);
+  return (S.ag[F._d]||[]).filter(a=>a.id!==F.id&&a.st!=="f").map(a=>[min(a.h),min(a.h)+(+sv(a.sv).dur||30)]);
 }
 function conflito(h){const s=min(h),e=s+(+sv(F.sv).dur||30);return ocupados().some(([a,b])=>s<b&&e>a)}
 function desenharForm(){
@@ -376,7 +406,7 @@ function desenharForm(){
   $("fSlots").innerHTML=h||`<span class="vazio">Ajuste o horário de atendimento em Ajustes.</span>`;
   $("fH").value=F.h;
   const c=achaCli(F.cli);
-  if(planoAtivo(c)){const u=usoPlano(c.nome,ano,mes,F.id);
+  if(planoAtivo(c)){const u=usoPlano(c.nome,fA(),fM(),F.id);
     $("fPlano").innerHTML=`<label>Plano mensal de ${esc(c.nome)}: usar neste horário</label><div class="chips">`+c.plano.itens.map(it=>{
       const on=F.pl.includes(it.sv),us=(u[it.sv]?.f||0)+(u[it.sv]?.m||0)+(on?1:0);
       return `<button class="slot${on?" sel":""}" style="padding:8px 12px" data-act="fPl" data-id="${it.sv}">${on?"✓ ":""}${esc(sv(it.sv).nome)} ${us}/${+it.q||0}</button>`}).join("")+`</div>`}
@@ -385,7 +415,7 @@ function desenharForm(){
 }
 function autoPl(){const c=achaCli(F.cli);
   if(!planoAtivo(c)){if(F.pl.length){F.pl=[];F.val=sv(F.sv).preco}return}
-  const u=usoPlano(c.nome,ano,mes,F.id);
+  const u=usoPlano(c.nome,fA(),fM(),F.id);
   F.pl=c.plano.itens.filter(it=>combina(it.sv,F.sv)&&((u[it.sv]?.f||0)+(u[it.sv]?.m||0))<(+it.q||0)).map(it=>it.sv);
   F.val=F.pl.length?0:sv(F.sv).preco}
 function lerForm(){if($("fPg"))F.pg=$("fPg").value;F.cli=$("fCli").value.trim();F.tel=$("fTel").value.trim();F.val=+$("fVal").value||0;F.obs=$("fObs").value.trim();F.h=$("fH").value}
@@ -456,6 +486,7 @@ function listarCli(){
 function folhaCli(id){
   const c=id?S.cli.find(x=>x.id===id):{id:null,nome:"",tel:"",obs:""};
   F={...c,plano:c.plano?JSON.parse(JSON.stringify(c.plano)):planoPadrao()};
+  F.plano.fixo=F.plano.fixo||{on:false,dia:2,h:"09:00",of:0};
   const STN2={a:"Agendado",c:"Concluído",f:"Faltou"};
   const hist=id?atendsDe(c.nome).slice(-8).reverse():[];
   abrirFolha(`<h2>${id?"Editar cliente":"Nova cliente"}</h2>
@@ -475,11 +506,48 @@ function desenharPlanoCli(){const p=F.plano,b=$("ciPlanoBox");b.hidden=!p.ativo;
     <label>Serviços incluídos por mês (quantidade)</label>`
     +p.itens.map((it,i)=>`<div class="pitem"><select class="piSv" data-i="${i}" aria-label="Serviço">${S.serv.map(s=>`<option value="${s.id}"${s.id===it.sv?" selected":""}>${esc(s.nome)}</option>`).join("")}</select>
       <input class="piQ" data-i="${i}" type="number" min="1" inputmode="numeric" value="${it.q}" aria-label="Quantidade"><button class="btn" data-act="piDel" data-i="${i}" aria-label="Tirar do plano">×</button></div>`).join("")
-    +`<button class="btn" data-act="piAdd" style="margin-top:4px">+ Serviço no plano</button>`}
+    +`<button class="btn" data-act="piAdd" style="margin-top:4px">+ Serviço no plano</button>
+    <label class="chk"><input type="checkbox" id="pFixo"${p.fixo.on?" checked":""}> Dia e horário fixos</label>
+    ${p.fixo.on?`<div class="linha"><div><label for="pDia">Dia da semana</label><select id="pDia">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}"${+p.fixo.dia===d?" selected":""}>${SEMC[d]}</option>`).join("")}</select></div>
+      <div><label for="pHora">Horário</label><input id="pHora" type="time" value="${esc(p.fixo.h)}"></div></div>
+      <label for="pOf">Serviços a cada 15 dias (ex.: pé)</label><select id="pOf"><option value="0"${+p.fixo.of?"":" selected"}>Na 1ª e na 3ª semana</option><option value="1"${+p.fixo.of?" selected":""}>Na 2ª e na 4ª semana</option></select>
+      <p class="vazio" style="margin-top:6px">O app marca sozinho os horários do mês. Para mudar só um dia, abra o horário e toque em Editar.</p>`:""}`}
 function lerPlanoCli(){const p=F.plano;p.ativo=$("ciPlano").checked;if(!$("pVal"))return;
+  p.fixo.on=$("pFixo").checked;if($("pDia")){p.fixo.dia=+$("pDia").value;p.fixo.h=$("pHora").value||"09:00";p.fixo.of=+$("pOf").value}
   p.valor=+$("pVal").value||0;p.venc=Math.min(31,Math.max(1,+$("pVenc").value||1));
   document.querySelectorAll(".piSv").forEach(s=>p.itens[+s.dataset.i].sv=s.value);
   document.querySelectorAll(".piQ").forEach(s=>p.itens[+s.dataset.i].q=Math.max(1,+s.value||1))}
+
+// ---------- cópias de segurança ----------
+const COP="agenda-unhas-copias",BKC="agenda-unhas-bk";
+const LS={get(c,d){try{const v=localStorage.getItem(c);return v?JSON.parse(v):d}catch(e){return d}},set(c,v){try{localStorage.setItem(c,JSON.stringify(v));return true}catch(e){return false}}};
+const hojeK=()=>k(hoje.getFullYear(),hoje.getMonth(),hoje.getDate());
+const nHor=s=>Object.values(s.ag||{}).reduce((n,l)=>n+l.length,0);
+function copiaAuto(motivo){const l=LS.get(COP,[]),hk=hojeK();
+  if(!motivo&&l.some(c=>c.d===hk&&!c.m))return;
+  l.unshift({d:hk,t:Date.now(),m:motivo||"",s:JSON.stringify(S)});
+  const lim=new Date(hoje0);lim.setDate(lim.getDate()-7);const lk=k(lim.getFullYear(),lim.getMonth(),lim.getDate());
+  let ok=l.filter(c=>c.d>=lk).slice(0,10);while(ok.length&&!LS.set(COP,ok))ok=ok.slice(0,-1)}
+function restaurarDe(txt,aviso){try{const n=JSON.parse(txt);if(!n.serv||!n.ag)throw 0;
+    copiaAuto("antes de restaurar");S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};prepara();salvar();desenhar();fechar();return true}
+  catch(err){if($(aviso))$(aviso).textContent="Esse arquivo ou texto não é uma cópia válida da agenda.";return false}}
+async function salvarArquivo(data,nome,tipo){
+  if(DL){try{await DL.save({filename:nome,data});return "ok"}catch(e){return e&&e.code==="declined"?"cancelado":"erro"}}
+  const blob=new Blob([data],{type:tipo});
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(ios&&navigator.canShare){const f=new File([blob],nome,{type:tipo});
+    if(navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:nome});return "ok"}catch(e){return e&&e.name==="AbortError"?"cancelado":"erro"}}}
+  try{const u=URL.createObjectURL(blob),l=document.createElement("a");l.href=u;l.download=nome;document.body.appendChild(l);l.click();l.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),4000);return "ok"}catch(e){return "erro"}}
+async function salvarCopiaArquivo(btn){const nome=`agendamento-copia-${hojeK()}.json`;
+  const r=await salvarArquivo(JSON.stringify(S),nome,"application/json");
+  if(r==="ok"){const c=LS.get(BKC,{});c.ult=hojeK();delete c.adiar;LS.set(BKC,c);avisoBk()}
+  if(btn)btn.textContent=r==="ok"?"Arquivo salvo ✓":r==="cancelado"?"Cancelado":"Não foi possível salvar aqui"}
+function avisoBk(){const c=LS.get(BKC,{}),fr=c.freq||"s",hk=hojeK(),el=$("bkAvisoTopo");if(!el)return;
+  const dias=c.ult?Math.round((hoje0-new Date(+c.ult.slice(0,4),+c.ult.slice(5,7)-1,+c.ult.slice(8,10)))/864e5):null;
+  const vence=fr!=="n"&&nHor(S)>0&&(dias===null||dias>=(fr==="d"?1:7))&&!(c.adiar&&c.adiar>=hk);
+  el.innerHTML=vence?`<div class="bkav"><span>${dias===null?"Você ainda não salvou nenhum arquivo de cópia da agenda.":`Faz ${dias} ${dias===1?"dia":"dias"} que você não salva o arquivo de cópia da agenda.`}</span>
+    <button class="btn pri" data-act="bkArqSalvar">Salvar agora</button><button class="btn" data-act="bkAdiar">Amanhã</button></div>`:""}
 
 function folhaAjustes(){
   const {ini,fim,passo}=S.cfg;
@@ -489,13 +557,25 @@ function folhaAjustes(){
    <label for="cPasso">Intervalo entre horários</label>
    <select id="cPasso">${[15,20,30,45,60].map(p=>`<option value="${p}"${+passo===p?" selected":""}>${p} minutos</option>`).join("")}</select>
    <div class="acoes"><button class="btn pri" data-act="salvarCfg">Salvar horário</button></div>
-   <label>Cópia de segurança</label>
-   <p class="vazio">Copie o texto abaixo e guarde (no WhatsApp, por exemplo). Para restaurar, cole no campo de baixo.</p>
+   <h3 class="sec">Cópias automáticas</h3>
+   <p class="vazio">O app guarda sozinho, todo dia, uma cópia da agenda dentro do próprio aparelho (últimos 7 dias). Serve para voltar atrás se algo for apagado sem querer.</p>
+   <div style="margin-top:8px">${LS.get(COP,[]).map((c,i)=>{const s=JSON.parse(c.s);return `<div class="copia"><div><b>${c.d.slice(8,10)}/${c.d.slice(5,7)} às ${new Date(c.t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</b><br><span>${nHor(s)} horários · ${(s.cli||[]).length} clientes${c.m?" · "+esc(c.m):""}</span></div>
+     <button class="btn" data-act="bkVolta" data-i="${i}">Voltar para esta</button></div>`}).join("")||`<p class="vazio">Ainda não há cópias.</p>`}</div>
+   <h3 class="sec">Arquivo de cópia</h3>
+   <p class="vazio">Salva um arquivo no celular (na pasta Downloads ou em Arquivos). Ele continua guardado mesmo se o app for apagado. Pode ser enviado para o WhatsApp ou para o Google Drive.</p>
+   <label for="bkFreq">Lembrar de salvar o arquivo</label>
+   <select id="bkFreq">${[["d","Todo dia"],["s","Toda semana"],["n","Nunca"]].map(([v,t])=>`<option value="${v}"${(LS.get(BKC,{}).freq||"s")===v?" selected":""}>${t}</option>`).join("")}</select>
+   <p class="vazio" style="margin-top:6px">${LS.get(BKC,{}).ult?"Último arquivo salvo em "+LS.get(BKC,{}).ult.split("-").reverse().join("/"):"Nenhum arquivo salvo ainda."}</p>
+   <div class="acoes"><button class="btn pri" data-act="bkArqSalvar">Salvar arquivo de cópia</button>
+     <label class="btn arq">Restaurar de um arquivo<input type="file" id="bkArq" accept=".json,application/json"></label></div>
+   <div class="aviso" id="bkAviso2"></div>
+   <details class="txt"><summary>Copiar como texto</summary>
    <textarea id="bkOut" readonly style="margin-top:6px">${esc(JSON.stringify(S))}</textarea>
-   <div class="acoes"><button class="btn" data-act="copiar">Copiar cópia</button></div>
-   <textarea id="bkIn" placeholder="Cole aqui a cópia para restaurar" style="margin-top:10px"></textarea>
+   <div class="acoes"><button class="btn" data-act="copiar">Copiar texto</button></div>
+   <textarea id="bkIn" placeholder="Cole aqui o texto da cópia para restaurar" style="margin-top:10px"></textarea>
    <div class="aviso" id="bkAviso"></div>
-   <div class="acoes"><button class="btn" data-act="restaurar">Restaurar</button><button class="btn" data-act="fechar">Fechar</button></div>`);
+   <div class="acoes"><button class="btn" data-act="restaurar">Restaurar texto</button></div></details>
+   <div class="acoes"><button class="btn" data-act="fechar">Fechar</button></div>`);
 }
 
 document.addEventListener("click",e=>{
@@ -529,9 +609,13 @@ document.addEventListener("click",e=>{
   else if(a==="salvarAg"){lerForm();
     if(!F.cli){$("fAviso").textContent="Escreva o nome da cliente.";return}
     if(!F.h){$("fAviso").textContent="Escolha um horário.";return}
-    const key=k(ano,mes,dSel),l=S.ag[key]=S.ag[key]||[];delete F.ex;delete F._cid;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
-    if(F.id){l[l.findIndex(z=>z.id===F.id)]=F}else{F.id=uid();l.push(F)}
-    guardaCli(F.cli,F.tel);salvar();desenhar();folhaDia(dSel)}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(F._d)){$("fAviso").textContent="Escolha a data.";return}
+    const velho=k(ano,mes,dSel),novo=F._d;
+    delete F.ex;delete F._cid;delete F._d;if(!F.pl.length)delete F.pl;if(!FP[F.pg])delete F.pg;
+    if(F.id){delete F.fx;S.ag[velho]=(S.ag[velho]||[]).filter(z=>z.id!==F.id);if(!S.ag[velho].length)delete S.ag[velho]}else F.id=uid();
+    (S.ag[novo]=S.ag[novo]||[]).push(F);
+    ano=+novo.slice(0,4);mes=+novo.slice(5,7)-1;dv=new Date(ano,mes,+novo.slice(8,10));
+    guardaCli(F.cli,F.tel);salvar();desenhar();folhaDia(+novo.slice(8,10))}
   else if(a==="excluir"){const key=k(ano,mes,dSel);S.ag[key]=S.ag[key].filter(z=>z.id!==F.id);if(!S.ag[key].length)delete S.ag[key];salvar();desenhar();folhaDia(dSel)}
   else if(a==="serv")folhaServ(id);
   else if(a==="cor"){F.cor=+b.dataset.i;pintarCores()}
@@ -544,8 +628,11 @@ document.addEventListener("click",e=>{
   else if(a==="salvarCfg"){S.cfg={ini:$("cIni").value||"08:00",fim:$("cFim").value||"19:00",passo:+$("cPasso").value||30};salvar();b.textContent="Salvo ✓"}
   else if(a==="copiar"){const t=$("bkOut");t.select();
     (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>b.textContent="Copiado ✓",()=>{try{document.execCommand("copy");b.textContent="Copiado ✓"}catch(err){b.textContent="Selecione e copie"}})}
-  else if(a==="restaurar"){try{const n=JSON.parse($("bkIn").value);if(!n.serv||!n.ag)throw 0;S=n;S.cfg=S.cfg||{ini:"08:00",fim:"19:00",passo:30};prepara();salvar();desenhar();fechar()}
-    catch(err){$("bkAviso").textContent="Esse texto não é uma cópia válida da agenda."}}
+  else if(a==="restaurar")restaurarDe($("bkIn").value,"bkAviso");
+  else if(a==="bkArqSalvar")salvarCopiaArquivo(b);
+  else if(a==="bkAdiar"){const c=LS.get(BKC,{});c.adiar=hojeK();LS.set(BKC,c);avisoBk()}
+  else if(a==="bkVolta"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para confirmar";return}
+    const c=LS.get(COP,[])[+b.dataset.i];if(c)restaurarDe(c.s,"bkAviso2")}
   else if(a==="limparEx"){for(const key in S.ag){S.ag[key]=S.ag[key].filter(x=>!x.ex);if(!S.ag[key].length)delete S.ag[key]}S.cli=S.cli.filter(c=>!c.ex);salvar();desenhar()}
   else if(a==="clientes")folhaClientes();
   else if(a==="cliNovo")folhaCli(null);
@@ -555,7 +642,8 @@ document.addEventListener("click",e=>{
     const outra=achaCli(nome);if(outra&&outra.id!==F.id){$("ciAviso").textContent="Já existe uma cliente com esse nome.";return}
     if(F.id){const c=S.cli.find(x=>x.id===F.id);
       if(!mesmo(c.nome,nome))for(const d in S.ag)S.ag[d].forEach(x=>{if(mesmo(x.cli,c.nome))x.cli=nome});
-      lerPlanoCli();Object.assign(c,{nome,tel,obs,plano:F.plano});delete c.ex}
+      lerPlanoCli();const chave=p=>JSON.stringify(p&&p.ativo&&p.fixo&&p.fixo.on?[p.fixo,p.itens]:0),mudou=chave(c.plano)!==chave(F.plano)||!mesmo(c.nome,nome);
+      const antigo=c.nome;Object.assign(c,{nome,tel,obs,plano:F.plano});delete c.ex;if(mudou)refazerFixos(c,antigo)}
     else{lerPlanoCli();S.cli.push({id:uid(),nome,tel,obs,plano:F.plano})}
     salvar();desenhar();folhaClientes()}
   else if(a==="cliDel"){if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Toque de novo para excluir";return}
@@ -568,8 +656,11 @@ document.addEventListener("input",e=>{
     $("fCliObs").textContent=c&&c.obs?"Obs. da cliente: "+c.obs:"";if(c&&c.tel&&!$("fTel").value)$("fTel").value=c.tel;
     if((c?.id||"")!==F._cid){lerForm();F._cid=c?.id||"";autoPl();$("fVal").value=F.val;desenharForm()}}
   if(e.target.id==="cBusca"){busca=e.target.value;listarCli()}
+  if(e.target.id==="fData"&&F&&/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){lerForm();F._d=e.target.value;desenharForm()}
 });
-document.addEventListener("change",e=>{if(e.target.id==="ciPlano"&&F){lerPlanoCli();desenharPlanoCli()}if(e.target.id==="sCustom"&&F){F.cor=e.target.value.toLowerCase();pintarCores()}});
+document.addEventListener("change",e=>{if((e.target.id==="ciPlano"||e.target.id==="pFixo")&&F){lerPlanoCli();desenharPlanoCli()}
+  if(e.target.id==="bkArq"&&e.target.files[0]){const fr=new FileReader();fr.onload=()=>restaurarDe(fr.result,"bkAviso2");fr.readAsText(e.target.files[0])}
+  if(e.target.id==="bkFreq"){const c=LS.get(BKC,{});c.freq=e.target.value;LS.set(BKC,c);avisoBk()}if(e.target.id==="sCustom"&&F){F.cor=e.target.value.toLowerCase();pintarCores()}});
 fundo.addEventListener("click",e=>{if(e.target===fundo)fechar()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")fechar()});
 $("ant").onclick=()=>{mes--;if(mes<0){mes=11;ano--}desenhar()};
@@ -707,14 +798,13 @@ async function salvarPDF(){
   let bytes;try{bytes=gerarPDF(ano,mes)}catch(e){msg.textContent="Não consegui gerar o PDF.";return}
   const nm=new Date(ano,mes,1).toLocaleDateString("pt-BR",{month:"long"}).normalize("NFD").replace(/[̀-ͯ]/g,"");
   const nome=`agendamento-${nm}-${ano}.pdf`;
-  if(DL){try{await DL.save({filename:nome,data:bytes});msg.textContent="PDF salvo."}
-    catch(e){msg.textContent=e&&e.code==="declined"?"Download cancelado.":"Não foi possível salvar o PDF aqui."}return}
-  try{const u=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const l=document.createElement("a");
-    l.href=u;l.download=nome;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
-    msg.textContent="PDF gerado: "+nome}catch(e){msg.textContent="Não foi possível salvar o PDF aqui."}
+  const r=await salvarArquivo(bytes,nome,"application/pdf");
+  msg.textContent=r==="ok"?"PDF salvo: "+nome:r==="cancelado"?"Download cancelado.":"Não foi possível salvar o PDF aqui."
 }
 $("pdf").onclick=salvarPDF;
 
+copiaAuto();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(desenhar,150)});
 desenhar();
 }
