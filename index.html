@@ -506,7 +506,7 @@ function desenharForm(){
   $("fSlots").innerHTML=h||`<span class="vazio">Ajuste o horário de atendimento em Ajustes.</span>`;
   $("fH").value=F.h;
   const c=achaCli(F.cli),pc=planoDoForm();
-  $("fNovoPlano").innerHTML=planoAtivo(c)||!F.cli?"":`<label class="chk"><input type="checkbox" id="fTemPlano"${F._np?" checked":""}> Cliente com plano mensal</label>`
+  $("fNovoPlano").innerHTML=planoAtivo(c)?"":`<label class="chk"><input type="checkbox" id="fTemPlano"${F._np?" checked":""}> Cliente com plano mensal (pacote de 4 semanas)</label>`
     +(F._np?`<div class="linha"><div><label for="fPlVal">Valor do pacote (R$)</label><input id="fPlVal" type="number" step="0.01" min="0" inputmode="decimal" value="${F._plano.valor}"></div>
       <div></div></div>
       <p class="vazio" style="margin-top:6px">Pacote de 4 semanas com ${esc(F._plano.itens.map(it=>(+it.q||0)+" "+sv(it.sv).nome).join(" e "))}, a partir da 1ª sessão. Depois de escolher a 1ª sessão, você monta as 4 semanas na próxima tela.</p>`:"");
@@ -520,7 +520,7 @@ function desenharForm(){
       info=`<p class="vazio" style="margin-top:6px">Pacote de ${br5(pk.ini)} a ${br5(pk.fim)}. ${F.pl.length?"Depois deste horário, restam":"Restam"}: ${esc(resta)}</p>`
         +(!F.id&&pc.itens.every(it=>((u[it.sv]?.f||0)+(u[it.sv]?.m||0))>=(+it.q||0))?`<p class="vazio" style="margin-top:4px"><b>Todas as sessões deste pacote já estão marcadas.</b> Para trocar o dia de uma delas, abra o horário na agenda e toque em Editar.</p>`:"")}
     else info=`<p class="vazio" style="margin-top:6px"><b>Este dia ainda não tem pacote.</b> Escolha como é a 1ª sessão e toque em <b>Continuar</b>: abre a tela para você montar as 4 semanas do pacote, conferindo cada data e horário.</p>`;
-    $("fPlano").innerHTML=`<label>Este horário é do plano de ${esc(F.cli)}?</label><div class="pops">`
+    $("fPlano").innerHTML=`<label>Este horário é do plano${F.cli?" de "+esc(F.cli):""}?</label><div class="pops">`
       +ops.map(ids=>`<button class="pop${igual(ids)?" sel":""}" data-act="fOpt" data-ids="${ids.join(",")}"><b>Plano: ${esc(nomeOp(ids))}</b><small>${durAg({sv:svDe(ids),pl:ids})} min</small></button>`).join("")
       +`<button class="pop${F.pl.length?"":" sel"}" data-act="fOpt" data-ids="fora"><b>Fora do plano</b><small>cobrar à parte</small></button></div>`+info}
   else $("fPlano").innerHTML="";
@@ -530,7 +530,7 @@ function desenharForm(){
 }
 const nomeOp=ids=>ids.length>1?(servJunto(ids)?.nome||ids.map(i=>sv(i).nome).join(" + ")):sv(ids[0]).nome;
 // plano usado no formulário: o da cliente salva, ou o novo plano marcado agora
-function planoDoForm(){const c=achaCli(F.cli);if(planoAtivo(c))return c.plano;if(F._np&&F.cli)return F._plano;return null}
+function planoDoForm(){const c=achaCli(F.cli);if(planoAtivo(c))return c.plano;if(F._np&&F._plano)return F._plano;return null}
 // pacote do horário: o que ele já tem, ou o pacote da cliente que cobre a data
 function pacoteForm(){if(F.pk){const a=achaPacote(F.pk);if(a)return a.p}const c=achaCli(F.cli);return planoAtivo(c)?pacoteDe(c,F._d):null}
 function autoPl(){const p=planoDoForm();F._fora=false;
